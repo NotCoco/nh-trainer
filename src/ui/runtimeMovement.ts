@@ -914,7 +914,9 @@ export function runtimeCombatProjectileLineOfSight(input: {
   readonly collision: NhSceneCollision;
 }): boolean {
   const profile = runtimePlayerCombatTargetRouteProfile(input.actorId, input.combatActor);
-  return profile.melee || nhSceneProjectileRouteClear(input.actor.tile, input.targetActor.tile, input.collision);
+  return profile.melee
+    ? nhSceneTargetRouteReached(input.actor.tile, input.targetActor.tile, profile.attackRange, input.collision)
+    : nhSceneProjectileRouteClear(input.actor.tile, input.targetActor.tile, input.collision);
 }
 
 export function runtimeManualPolicyCanAttackSignal(input: {

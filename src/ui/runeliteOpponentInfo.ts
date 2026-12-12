@@ -239,7 +239,7 @@ function runeliteOpponentInfoHitpointsLabel(
 }
 
 function runeliteOpponentInfoActorName(actor: RuntimePlayerCombatActorState): string {
-  return actor.id === "opponent" ? "Opponent" : actor.id;
+  return actor.id === "opponent" ? "Opponent" : "You";
 }
 
 function runeliteOpponentInfoOpponentsOpponentName(

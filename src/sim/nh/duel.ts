@@ -702,7 +702,7 @@ function resetTickActors(
 }
 
 function resetTickActor(actor: NhDuelActorState, currentTick: number): NhDuelActorState {
-  const gmaulTick = tickGmaulQueue(actor.gmaul);
+  const gmaulTick = tickGmaulQueue(actor.gmaul, currentTick);
   return {
     ...actor,
     locks: tickLocks(actor.locks, currentTick),

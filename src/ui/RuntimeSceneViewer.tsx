@@ -25,6 +25,7 @@ import {
 } from "./runtimeCombatState";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { flushSync, unstable_batchedUpdates } from "react-dom";
+import { BridLab } from "./BridLab";
 import equipmentRowsJson from "../generated/equipment-bonuses.json";
 import kitsJson from "../generated/kits.json";
 import serverItemsJson from "../generated/server-items.json";
@@ -152,6 +153,7 @@ import {
 import {
   NH_PLAYER_DEFAULT_HEIGHT_CLIENT_UNITS,
   nhActorOverlayPlacement,
+  nhOverheadTextOffset,
   nhOverlaySortValue,
   type NhActorOverlayPlacement
 } from "../render/nhOverlayPlacement";
@@ -355,6 +357,7 @@ import {
   type ConsumableId,
   type EquipmentBonusRow,
   type PrayerId,
+  type QueuedItemAction,
   type RuntimePlayerCombatActorState,
   type RuntimePlayerCombatEvent,
   type RuntimePlayerCombatRouteRequest,
@@ -737,6 +740,8 @@ import {
   teleportManualActorToTile
 } from "./runtimeMovement";
 import {
+  BROWSER_CLIENT_WINDOW_MIN_HEIGHT,
+  BROWSER_CLIENT_WINDOW_MIN_WIDTH,
   type BrowserClientWindowBounds,
   NH_AREA_SOUND_EFFECT_VOLUME_STORAGE_KEY,
   NH_AUTO_RETALIATE_STORAGE_KEY,
@@ -749,8 +754,8 @@ import {
   NH_TRAINER_PVP_FIGHT_HISTORY_LIMIT,
   NH_TRAINER_SPELLBOOK_REORDER_ENABLED_STORAGE_KEY,
   type TemporarySavedSetupSnapshot,
-  browserClientWindowFixedSnapSize,
-  clampBrowserClientWindowBoundsWithFixedSnap,
+  browserClientWindowSizeLimits,
+  clampBrowserClientWindowBounds,
   clearTemporarySavedSetupSnapshot,
   initialHudOverrideFromStorage,
   isRuntimeInventory,
@@ -2097,17 +2102,17 @@ function disposeGeometryAndMaterialsOnly(object: Object3D): void {
 
 function createRuntimeBoundary(canvas: HTMLCanvasElement): RuntimeSceneBoundary {
   const scene = new Scene();
-  scene.background = new Color(0x0e1216);
+  // Brid Lab's daylight sky, with its cache-backed world colors left intact.
+  const daylightSky = new Color(0x90d8e4);
+  scene.background = daylightSky;
 
   const camera = new PerspectiveCamera(NH_CAMERA_DEFAULT_FOV_DEGREES, 1, 0.1, 1000);
   camera.position.set(0, 6, 8);
   camera.lookAt(0, 0, 0);
 
-  // Source: RuneLite GPU anti-aliasing defaults to Disabled; avoid browser MSAA shimmer while moving.
-  const renderer = new WebGLRenderer({ antialias: false, canvas, preserveDrawingBuffer: true });
+  const renderer = new WebGLRenderer({ antialias: true, canvas, preserveDrawingBuffer: true });
   renderer.outputColorSpace = SRGBColorSpace;
-  renderer.setClearColor(scene.background instanceof Color ? scene.background : new Color(0x0e1216), 1);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setClearColor(daylightSky, 1);
 
   const arenaRoot = new Group();
   const groundItemRoot = new Group();
@@ -2833,6 +2838,14 @@ function resizeRuntimeBoundary(boundary: RuntimeSceneBoundary, canvas: HTMLCanva
   const width = Math.max(1, canvas.clientWidth);
   const height = Math.max(1, canvas.clientHeight);
 
+  // RuneLite stretches the entire panel with CSS. Render the world at the
+  // physical display density without changing logical camera or input pixels.
+  const rect = canvas.getBoundingClientRect();
+  const scale = Math.max(1, rect.width / width, rect.height / height);
+  const pixelRatio = Math.min(window.devicePixelRatio * scale, 3);
+  if (boundary.renderer.getPixelRatio() !== pixelRatio) {
+    boundary.renderer.setPixelRatio(pixelRatio);
+  }
   boundary.renderer.setSize(width, height, false);
   const fixedLayout = resolveRuntimeClientLayoutForBoundary(boundary, { width, height });
   boundary.fixedClientCssLayout = fixedLayout ? scaleNhFixedClientLayout(fixedLayout, { width, height }) : null;
@@ -4630,7 +4643,10 @@ function mergeRunelitePvpFightHistory(
   return merged;
 }
 
-function BrowserClientWindow({ children }: { readonly children: JSX.Element }): JSX.Element {
+function BrowserClientWindow({ children, onExitBrid }: {
+  readonly children: JSX.Element;
+  readonly onExitBrid?: () => void;
+}): JSX.Element {
   const [bounds, setBounds] = useState<BrowserClientWindowBounds>(() => readBrowserClientWindowBounds());
   const windowRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
@@ -4641,16 +4657,23 @@ function BrowserClientWindow({ children }: { readonly children: JSX.Element }): 
   } | null>(null);
 
   const syncWindowBounds = (candidate: Partial<BrowserClientWindowBounds>): void => {
+    const element = windowRef.current;
+    const limits = browserClientWindowSizeLimits(element);
+    if (element) {
+      element.style.minWidth = `${limits.width}px`;
+    }
     setBounds((current) => {
-      const element = windowRef.current;
-      const snap = browserClientWindowFixedSnapSize(element);
-      const next = clampBrowserClientWindowBoundsWithFixedSnap({ ...current, ...candidate }, element);
+      const requested = { ...current, ...candidate };
+      const next = clampBrowserClientWindowBounds(
+        limits.snap ? { ...requested, width: limits.width, height: limits.height } : requested,
+        limits
+      );
       const equal =
         next.width === current.width && next.height === current.height && next.x === current.x && next.y === current.y;
-      if (equal && !snap) {
+      if (equal && !limits.snap) {
         return current;
       }
-      if (snap && element) {
+      if (limits.snap && element) {
         // The window can be resized outside React (CSS resize handle), so React's style diff cannot
         // see the external mutation. Write the snapped bounds directly to force the window back to
         // the exact client size plus the sidebar, leaving no black padding around the fixed client.
@@ -4710,7 +4733,7 @@ function BrowserClientWindow({ children }: { readonly children: JSX.Element }): 
       return;
     }
 
-    // Re-snap the fixed-mode window when the sidebar, plugin panel, or stretched mode changes.
+    // Recalculate the minimum when the sidebar, plugin panel, or stretched mode changes.
     const observer = new MutationObserver(() => {
       syncWindowBounds({});
     });
@@ -4763,7 +4786,9 @@ function BrowserClientWindow({ children }: { readonly children: JSX.Element }): 
         left: bounds.x,
         top: bounds.y,
         width: bounds.width,
-        height: bounds.height
+        height: bounds.height,
+        minWidth: BROWSER_CLIENT_WINDOW_MIN_WIDTH,
+        minHeight: BROWSER_CLIENT_WINDOW_MIN_HEIGHT
       }}
       onContextMenuCapture={(event) => {
         event.preventDefault();
@@ -4811,7 +4836,17 @@ function BrowserClientWindow({ children }: { readonly children: JSX.Element }): 
           dragRef.current = null;
         }}
       >
-        <span>NH Trainer</span>
+        <span>{onExitBrid ? "NH Trainer · Brid Lab" : "NH Trainer"}</span>
+        {onExitBrid ? (
+          <button
+            type="button"
+            className="bridReturn"
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={onExitBrid}
+          >
+            Back to setups
+          </button>
+        ) : null}
       </div>
       <div className="browserClientWindowContent">{children}</div>
     </div>
@@ -6210,6 +6245,7 @@ async function loadCapturedReferenceClientViewTraces(): Promise<readonly ClientV
     }
   }
 
+  if (!runtimeBotWatchEnabled()) return [];
   const manifest = await loadOptionalJson<NhClientReferenceManifest>("reference/client-render/manifest.json");
   if (!manifest) {
     return [];
@@ -6401,7 +6437,7 @@ function emitRuntimeActorModelSwap(
   }
 }
 
-function buildCenteredSceneModels(sources: readonly Object3D[]): CenteredSceneModels {
+function buildCenteredSceneModels(sources: readonly Object3D[], arena: NhArenaMetadata): CenteredSceneModels {
   const wrapper = new Group();
   const clones = sources.map((source) => source.clone(true));
   const terrainRoot = clones[0] ?? new Group();
@@ -6410,8 +6446,13 @@ function buildCenteredSceneModels(sources: readonly Object3D[]): CenteredSceneMo
   }
 
   const bounds = new Box3().setFromObject(wrapper);
-  const center = bounds.getCenter(new Vector3());
-  wrapper.position.set(-center.x, -bounds.min.y - 0.03, -center.z);
+  // Scenery extends beyond the duel. Anchor tiles to the playable area.
+  const { west, south, east, north } = arena.bounds;
+  wrapper.position.set(
+    -(east + 1 - west) * NH_TILE_WORLD_UNITS / 2,
+    -bounds.min.y - 0.03,
+    -(north + 1 - south) * NH_TILE_WORLD_UNITS / 2
+  );
 
   return {
     group: wrapper,
@@ -7031,7 +7072,7 @@ function buildRuntimeDomOverlays(
         {
           anchorClientUnits: slot.currentDefaultHeightClientUnits + 15,
           centerOffsetXPixels: 0,
-          centerOffsetYPixelsDown: 0
+          centerOffsetYPixelsDown: -nhOverheadTextOffset(overlayEventsByActor.get(event.actorId) ?? [])
         }
       );
       if (!projection) {
@@ -8333,7 +8374,8 @@ function runtimePidOverlayStyle(
 
 function runtimeFightStartOverlayStyle(
   layout: NhFixedClientCssLayout | null,
-  overlayLocations: RuneliteOverlayPreferredLocations
+  overlayLocations: RuneliteOverlayPreferredLocations,
+  choosingSetup: boolean
 ): CSSProperties {
   const scale = layout?.scale ?? 1;
   const preferredLocation = runeliteOverlayPreferredLocationStyle(
@@ -8353,7 +8395,7 @@ function runtimeFightStartOverlayStyle(
   }
   return {
     left: viewportRect.x + viewportRect.width / 2,
-    top: viewportRect.y + viewportRect.height / 2,
+    top: viewportRect.y + viewportRect.height * (choosingSetup ? 0.5 : 0.76),
     transform: `translate(-50%, -50%) scale(${scale})`,
     transformOrigin: "left top"
   };
@@ -9545,6 +9587,14 @@ function runtimePlayerCombatRenderEvents(
   );
   const latestHealthEventByActor = new Map<RuntimeActorId, Extract<RuntimePlayerCombatEvent, { readonly kind: "hitsplat" }>>();
   const activeHitsplatEventIds = new Set(activeHitsplatEvents.map((event) => event.id));
+  const lastAnimationAtTick = new Map<string, number>();
+  combatState.events.forEach((event, index) => {
+    if (event.kind === "attack") {
+      lastAnimationAtTick.set(`${event.attackerId}-${event.tick}`, index);
+    } else if (event.kind === "supply" || event.kind === "death") {
+      lastAnimationAtTick.set(`${event.actorId}-${event.tick}`, index);
+    }
+  });
   for (const event of activeHealthEvents) {
     const latest = latestHealthEventByActor.get(event.targetActorId);
     if (!latest || event.tick >= latest.tick) {
@@ -9552,7 +9602,7 @@ function runtimePlayerCombatRenderEvents(
     }
   }
 
-  for (const event of combatState.events) {
+  for (const [index, event] of combatState.events.entries()) {
     if (event.kind === "attack" && event.projectile) {
       const distance = runtimePlayerCombatDistance(event.attackerTile, event.defenderTile, NH_TILE_WORLD_UNITS);
       for (const projectile of event.projectileProfiles ?? [event.projectile]) {
@@ -9577,15 +9627,13 @@ function runtimePlayerCombatRenderEvents(
         const travellingProjectile = !projectile.skipTravel;
         // As in nhAcceptedPlayerUpdateClientCycle, tick T is received at boundary T + 1.
         const startCycle = travellingProjectile ? event.tick + 1 : event.tick;
-        const packetCycle = travellingProjectile ? startCycle * NH_CLIENT_CYCLES_PER_GAME_TICK : event.tick;
+        const packetCycle = startCycle * NH_CLIENT_CYCLES_PER_GAME_TICK;
         events.push({
           id: event.projectileProfiles ? `${event.id}-${projectile.id}` : event.id,
           kind: "projectile",
           label: projectile.id,
           startCycle,
-          endCycle: travellingProjectile
-            ? startCycle + (durationCycles + 1) / NH_CLIENT_CYCLES_PER_GAME_TICK
-            : event.tick + event.hitDelayTicks,
+          endCycle: startCycle + (durationCycles + 1) / NH_CLIENT_CYCLES_PER_GAME_TICK,
           projectileId: projectile.id,
           projectile: {
             gfxId: projectile.gfxId,
@@ -9610,12 +9658,19 @@ function runtimePlayerCombatRenderEvents(
         });
       }
     } else if (event.kind === "spotanim") {
+      // Entity.animate replaces Vengeance's same-tick graphic when a later animation takes its mask.
+      const isVengeanceCast = event.spotanimId === 726;
+      if (isVengeanceCast && (event.tick >= combatState.tick ||
+        (lastAnimationAtTick.get(`${event.actorId}-${event.tick}`) ?? -1) > index)) {
+        continue;
+      }
+      const startCycle = event.tick + Number(isVengeanceCast);
       events.push({
         id: event.id,
         kind: "spotanim",
         label: `spotanim ${event.spotanimId}`,
-        startCycle: event.tick,
-        endCycle: event.tick + 1,
+        startCycle,
+        endCycle: startCycle + 1,
         actorId: event.actorId,
         spotanimId: event.spotanimId,
         artifactUrl: event.artifactUrl
@@ -9682,7 +9737,8 @@ function runtimePlayerCombatRenderEvents(
   }
 
   for (const event of latestHealthEventByActor.values()) {
-    const healthRatio = event.nextHitpoints / event.maxHitpoints;
+    const actor = combatState.actors[event.targetActorId];
+    const healthRatio = actor.hitpoints / actor.maxHitpoints;
     const previousHealthRatio = event.previousHitpoints / event.maxHitpoints;
     const healthBarDefinition =
       nhHealthBarDefinition(NH_PLAYER_HEALTH_BAR_DEFINITION_ID, healthBarDefinitions) ??
@@ -9711,6 +9767,9 @@ function runtimePlayerCombatRenderEvents(
   }
 
   for (const actor of Object.values(combatState.actors)) {
+    if (isRuntimePlayerCombatActorDead(actor, combatState.tick)) {
+      continue;
+    }
     const prayer = runtimePlayerCombatActiveOverheadPrayer(actor);
     if (prayer) {
       const definition = nhPrayerOverheadDefinition(prayer, overheadIconDefinitions);
@@ -11115,7 +11174,22 @@ function writeRuntimeBotWatchStatsDataset(viewport: HTMLElement, stats: RuntimeB
   viewport.dataset.botWatchWinner = stats.lastWinner ?? "";
 }
 
-export function RuntimeSceneViewer({
+export function RuntimeSceneViewer(props: RuntimeSceneViewerProps): JSX.Element {
+  const [brid, setBrid] = useState(false);
+  if (!brid) return <DuelScene {...props} onSelectBrid={() => setBrid(true)} />;
+  return (
+    <section className="workbenchSection runtimeClientSection" aria-label="Brid Lab">
+      <div className="runtimeScene" style={{ minHeight: BROWSER_CLIENT_WINDOW_MIN_HEIGHT }}>
+        <BrowserClientWindow onExitBrid={() => setBrid(false)}>
+          <BridLab />
+        </BrowserClientWindow>
+      </div>
+    </section>
+  );
+}
+
+function DuelScene({
+  onSelectBrid,
   liveTrace,
   policy,
   dmmHardPolicy,
@@ -11125,7 +11199,7 @@ export function RuntimeSceneViewer({
   onBotDifficultyChange,
   onBotPolicyNeeded,
   onDmmHardPolicyNeeded
-}: RuntimeSceneViewerProps): JSX.Element {
+}: RuntimeSceneViewerProps & { readonly onSelectBrid: () => void }): JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const boundaryRef = useRef<RuntimeSceneBoundary | null>(null);
   const cameraKeysRef = useRef<NhCameraKeyState>({ left: false, right: false, up: false, down: false });
@@ -11220,9 +11294,9 @@ export function RuntimeSceneViewer({
     RUNTIME_DMM_DEFAULT_SETUP_OPTIONS
   );
   const runtimeDmmSetupOptionsRef = useRef<RuntimeDmmSetupOptions>(RUNTIME_DMM_DEFAULT_SETUP_OPTIONS);
-  const [zurielsStaffFiveTick, setZurielsStaffFiveTick] = useState(false);
-  const zurielsStaffFiveTickRef = useRef(false);
-  const [trainerControlsHidden, setTrainerControlsHidden] = useState(false);
+  const [zurielsStaffFiveTick, setZurielsStaffFiveTick] = useState(true);
+  const zurielsStaffFiveTickRef = useRef(true);
+  const [trainerControlsHidden, setTrainerControlsHidden] = useState(true);
   const [trainerControlsRevealed, setTrainerControlsRevealed] = useState(false);
   const trainerControlsVisible = !trainerControlsHidden || trainerControlsRevealed;
   const [crossbowFourTick, setCrossbowFourTick] = useState(false);
@@ -12512,6 +12586,8 @@ export function RuntimeSceneViewer({
     };
     const resizeObserver = new ResizeObserver(syncClientLayout);
     resizeObserver.observe(canvas);
+    const panelFrame = canvas.closest(".runeliteClientPanelFrame");
+    if (panelFrame) resizeObserver.observe(panelFrame);
     syncClientLayout();
 
     let animationFrame = 0;
@@ -12922,6 +12998,7 @@ export function RuntimeSceneViewer({
       cancelAnimationFrame(animationFrame);
       resizeObserver.disconnect();
       disposeObject(boundary.scene);
+      boundary.renderer.resetState();
       boundary.renderer.dispose();
       setFixedClientLayout(null);
       setFixedClientCssLayout(null);
@@ -13137,7 +13214,7 @@ export function RuntimeSceneViewer({
             setFixedClientCssLayout(resizeRuntimeBoundary(boundary, boundary.renderer.domElement));
             setFixedClientLayout(boundary.fixedClientLayout);
             configureNhSceneObjectMaterials(objectPart.scene);
-            const centeredArena = buildCenteredSceneModels([terrainPart.scene, objectPart.scene]);
+            const centeredArena = buildCenteredSceneModels([terrainPart.scene, objectPart.scene], arenaMetadata);
             boundary.arenaRoot.add(centeredArena.group);
             boundary.sceneTilePicker = { arena: arenaMetadata, sceneOffset: centeredArena.offset };
             const treeMeshes: Mesh[] = [];
@@ -13345,7 +13422,9 @@ export function RuntimeSceneViewer({
       }
       let ticksProcessed = 0;
       do {
-        processReadyItemActions();
+        // A late browser callback can see clicks from the next server tick.
+        // Only accept packets queued for the boundary we are processing.
+        processReadyItemActions(runtimeTickOriginMsRef.current + (manualCombatStateRef.current.tick + 1) * NH_GAME_TICK_MS);
         applyBotWatchLocalCohortAction();
         const riskFightTick = runtimeSetupPresetIdRef.current === "webweaver";
         let policyResponse: ManualOpponentCombatResponse | null = null;
@@ -14369,7 +14448,7 @@ export function RuntimeSceneViewer({
       localRecoilRingsRemaining: runtimeRecoilRingsRemaining(localInventorySlots,
         equipmentOverrideRef.current ?? localPlayerEquipmentItemIdsBySlot(visibleSnapshot, inventoryEquipmentDefinitionsRef.current)),
       opponentRecoilRingsRemaining: runtimeRecoilRingsRemaining(opponentInventorySlots, runtimeSetupEquipmentItems(runtimeSetupPresetIdRef.current)),
-      zurielsStaffCastCooldownTicks: runtimeSetupPresetIdRef.current === "dmm" && zurielsStaffFiveTickRef.current ? 5 : 4,
+      zurielsStaffCastCooldownTicks: runtimeSetupPresetIdRef.current === "dmm" && !zurielsStaffFiveTickRef.current ? 4 : 5,
       crossbowRapidCooldownTicks: runtimeSetupPresetIdRef.current === "dmm" && crossbowFourTickRef.current ? 4 : 5,
       localTile: localActor.tile,
       opponentTile: opponentActor.tile,
@@ -14571,7 +14650,7 @@ export function RuntimeSceneViewer({
       riskFight: setupId === "webweaver",
       localRecoilRingsRemaining: runtimeRecoilRingsRemaining(localInventorySlots, localEquipmentItems),
       opponentRecoilRingsRemaining: runtimeRecoilRingsRemaining(opponentInventorySlots, opponentEquipmentItems),
-      zurielsStaffCastCooldownTicks: setupId === "dmm" && zurielsStaffFiveTickRef.current ? 5 : 4,
+      zurielsStaffCastCooldownTicks: setupId === "dmm" && !zurielsStaffFiveTickRef.current ? 4 : 5,
       crossbowRapidCooldownTicks: setupId === "dmm" && crossbowFourTickRef.current ? 4 : 5,
       localTile: localSpawn.tile,
       opponentTile: opponentSpawn.tile,
@@ -16913,7 +16992,7 @@ export function RuntimeSceneViewer({
       riskFight: setupUsesRiskFightCandidate,
       localRecoilRingsRemaining: runtimeRecoilRingsRemaining(inventorySlots, equipmentItems),
       opponentRecoilRingsRemaining: runtimeRecoilRingsRemaining(inventorySlots, equipmentItems),
-      zurielsStaffCastCooldownTicks: setupId === "dmm" && zurielsStaffFiveTickRef.current ? 5 : 4,
+      zurielsStaffCastCooldownTicks: setupId === "dmm" && !zurielsStaffFiveTickRef.current ? 4 : 5,
       crossbowRapidCooldownTicks: setupId === "dmm" && crossbowFourTickRef.current ? 4 : 5,
       localTile: localActor.tile,
       opponentTile: opponentActor.tile,
@@ -17058,6 +17137,7 @@ export function RuntimeSceneViewer({
       setFollowTarget("local-player");
       setManualActor(nextLocalActor);
       setManualOpponent(nextOpponentActor);
+      setRuntimeChatMessages([]);
       setRuntimeSetupSelectorOpen(false);
       setTemporarySetupStatus(
         setupPolicyAlreadyLoaded ? `${setup.label} loaded` : `${setup.label} setup loaded; loading neural opponent`
@@ -17457,12 +17537,9 @@ export function RuntimeSceneViewer({
       setManualControl(true);
       setFollowTarget("local-player");
       if (scene) {
-        const localActor = toggled.state.actors["local-player"].gmaul.preloaded
-          ? clearManualActorMovementRoute(scene.localActor)
-          : scene.localActor;
-        manualActorRef.current = localActor;
+        manualActorRef.current = scene.localActor;
         manualOpponentRef.current = scene.opponentActor;
-        setManualActor(localActor);
+        setManualActor(scene.localActor);
         setManualOpponent(scene.opponentActor);
       }
       setHudOverride((current) => {
@@ -18316,8 +18393,7 @@ export function RuntimeSceneViewer({
     }, Math.max(1, nextReadyAtMs - nowMs + 1));
   };
 
-  const processReadyItemActions = (): void => {
-    const nowMs = performance.now();
+  const processReadyItemActions = (nowMs = performance.now()): void => {
     const queuedActions = itemActionQueueRef.current.drainReady(nowMs, NH_GAME_TICK_MS);
     const readyPlayerPackets = drainReadyPlayerCombatPackets(nowMs);
     const readyPrayerSoundPackets = processReadyPrayerSounds(nowMs);
@@ -18328,15 +18404,26 @@ export function RuntimeSceneViewer({
       viewport.dataset.lastReadyPrayerSoundPacketCount = String(readyPrayerSoundPackets.length);
       viewport.dataset.lastReadyItemActionTick = String(manualCombatStateRef.current.tick);
     }
-    if (queuedActions.length === 0 && readyPlayerPackets.length === 0 && readyPrayerSoundPackets.length === 0) {
-      scheduleReadyItemActionProcessing();
-      return;
+    // Player.checkLogout decodes all packets in click order before combat.
+    // Group consecutive inventory clicks, but never move a later equip or
+    // eat ahead of an intervening attack, cast or special.
+    let first = 0;
+    for (const packet of readyPlayerPackets) {
+      let end = first;
+      while (end < queuedActions.length && queuedActions[end].queuedAtMs <= packet.queuedAtMs) end++;
+      if (end > first) applyInventoryPackets(queuedActions.slice(first, end), nowMs, viewport);
+      processReadyPlayerCombatPackets([packet]);
+      first = end;
     }
-    if (queuedActions.length === 0 && readyPlayerPackets.length === 0) {
-      scheduleReadyItemActionProcessing();
-      return;
-    }
+    if (first < queuedActions.length) applyInventoryPackets(queuedActions.slice(first), nowMs, viewport);
+    scheduleReadyItemActionProcessing();
+  };
 
+  const applyInventoryPackets = (
+    queuedActions: readonly QueuedItemAction[],
+    nowMs: number,
+    viewport: HTMLElement | null
+  ): void => {
     let nextInventorySlots = inventoryOverrideRef.current ?? normalizeNhInventorySlots(visibleSnapshotRef.current.inventory);
     let nextEquipmentItems =
       equipmentOverrideRef.current ??
@@ -18455,6 +18542,14 @@ export function RuntimeSceneViewer({
         nextInventorySlots = resolution.inventorySlots;
         inventoryChanged = true;
         nextSupplyDelays = result.delays;
+        const foodName = consumableDefinitions[context.item].label.toLowerCase();
+        if (action.kind === "drink") {
+          pushRuntimeChatMessage(`You drink some of your ${foodName}.`);
+        } else if (context.item === "summer_pie") {
+          pushRuntimeChatMessage(action.itemId === 7218 ? "You eat half of the summer pie." : "You eat the remaining summer pie.");
+        } else {
+          pushRuntimeChatMessage(`You eat the ${context.item === "karambwan" ? "karambwan" : foodName}.`);
+        }
         const snapshot = visibleSnapshotRef.current;
         const sourceActor = manualControlRef.current
           ? manualActorRef.current
@@ -18636,7 +18731,10 @@ export function RuntimeSceneViewer({
         );
       }
       if (inventoryConsumableApplied && finalConsumableStats && finalConsumableSourceActor && finalConsumableItem && finalConsumableResult) {
-        setManualCombatState(nextCombatState);
+        // The appearance update above may have changed the weapon on the
+        // same tick as the supply. Keep both changes in the published state.
+        const acceptedState = manualCombatStateRef.current;
+        setManualCombatState(acceptedState);
         setHudOverride((current) => ({
           ...(current ?? {}),
           ...runtimeHudOverrideFromSimStats(finalConsumableStats, visibleSnapshotRef.current.hud)
@@ -18659,8 +18757,8 @@ export function RuntimeSceneViewer({
             sequenceName: "idle",
             animationCycle: 0
           },
-          nextCombatState.actors["local-player"],
-          nextCombatState
+          acceptedState.actors["local-player"],
+          acceptedState
         );
         manualActorRef.current = nextManualActor;
         setManualActor(nextManualActor);
@@ -18694,8 +18792,6 @@ export function RuntimeSceneViewer({
         setManualActor(restoredActor);
       }
     }
-    processReadyPlayerCombatPackets(readyPlayerPackets);
-    scheduleReadyItemActionProcessing();
   };
 
   const queueInventoryEquipMutation = (
@@ -19912,7 +20008,7 @@ export function RuntimeSceneViewer({
         <p className="eyebrow">Runtime scene boundary</p>
         <h2 id="runtime-scene">Two actor arena scene</h2>
       </div>
-      <div className="runtimeScene">
+      <div className="runtimeScene" style={{ minHeight: BROWSER_CLIENT_WINDOW_MIN_HEIGHT }}>
         <BrowserClientWindow>
           <RuneliteClientShell
             pvpTrackerSnapshot={runelitePvpTrackerSnapshot}
@@ -20155,7 +20251,7 @@ export function RuntimeSceneViewer({
               if (wheelRotation === 0) {
                 return;
               }
-              event.preventDefault();
+              // BrowserClientWindow's native non-passive listener already prevents page scrolling.
               event.stopPropagation();
               closeContextMenu();
               updateRuneliteMouseHighlightTooltip(null);
@@ -20321,7 +20417,18 @@ export function RuntimeSceneViewer({
             onGameKeybindChange={dispatchGameKeybindChange}
             onGameKeybindEscapeCloseChange={dispatchGameKeybindEscapeClose}
             onGameKeybindRestoreDefaults={dispatchGameKeybindRestoreDefaults}
-            chatMessages={runtimeChatMessages}
+            chatMessages={runtimeSetupSelectorOpen
+              ? [{ id: "welcome", text: "Welcome to NH Trainer." }]
+              : manualFightStartPending
+                ? [...runtimeChatMessages, {
+                    id: "ready",
+                    text: selectedBotPolicyReady
+                      ? "Your opponent is ready. Press Start to begin."
+                      : selectedBotPolicyLoadState === "error"
+                        ? "Your opponent could not load. Please refresh and try again."
+                        : "Loading your opponent..."
+                  }]
+                : runtimeChatMessages}
             activeChatboxTabId={activeChatboxTabId}
             chatboxHidden={chatboxHidden}
             onChatboxContextMenu={(command) => {
@@ -20464,9 +20571,9 @@ export function RuntimeSceneViewer({
               data-combat-start-tick={manualCombatState.combatStartTick}
               data-trainer-overlay="pre-fight-start"
               data-trainer-countdown-rules="movement-and-supplies-allowed-before-start; player-and-opponent-attacks-blocked-until-go"
-              style={runtimeFightStartOverlayStyle(fixedClientCssLayout, runeliteOverlayLocations)}
+              style={runtimeFightStartOverlayStyle(fixedClientCssLayout, runeliteOverlayLocations, runtimeSetupSelectorOpen)}
             >
-              {manualFightStartPending ? (
+              {manualFightStartPending && !runtimeSetupSelectorOpen ? (
                 <div
                   className="runtimeFightStartOverlay"
                   aria-label="Pre-fight start controls"
@@ -20533,6 +20640,9 @@ export function RuntimeSceneViewer({
                       onClick={() => applyRuntimeSetupPreset("webweaver")}
                     >
                       {riskFightCandidateLabel}
+                    </button>
+                    <button type="button" data-runtime-setup-option="brid" onClick={onSelectBrid}>
+                      Brid Lab
                     </button>
                   </div>
                   <div className="runtimeSetupSelectorHint" role="tooltip">
@@ -20757,9 +20867,22 @@ export function RuntimeSceneViewer({
               {overlay.text ? (
                 <span
                   className="nhActorOverlayTextLabel"
-                  style={{ color: runtimeOverheadTextColor(overlay.textColor) }}
+                  style={{
+                    color: runtimeOverheadTextColor(overlay.textColor),
+                    width: contextMenuFont ? nhClientFontStringWidth(contextMenuFont, overlay.text) : undefined,
+                    height: overlay.height
+                  }}
                 >
-                  {overlay.text}
+                  {contextMenuFont && contextMenuFontAtlas ? (
+                    <NhContextMenuText
+                      text={overlay.text}
+                      font={contextMenuFont}
+                      atlas={contextMenuFontAtlas}
+                      left={0}
+                      baseline={contextMenuFont.maxAscent}
+                      color={runtimeOverheadTextColor(overlay.textColor)}
+                    />
+                  ) : overlay.text}
                 </span>
               ) : (
                 overlay.sprites.map((sprite) => (

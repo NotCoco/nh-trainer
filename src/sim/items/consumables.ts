@@ -1,7 +1,5 @@
 import {
   applyFoodAttackDelay,
-  applyHalibutAttackDelay,
-  applyKarambwanAttackDelay,
   type AttackTimerState
 } from "../combat/timers";
 
@@ -107,8 +105,8 @@ export const consumableDefinitions: Readonly<Record<ConsumableId, ConsumableDefi
     delayTicks: 1,
     attackDelay: "food"
   },
-  // Source: Halibut is a combo fast food: eaten after other food on the same
-  // tick (never first, never two halibut in a row), 2-tick attack delay, 3-tick
+  // Source: Halibut can follow other food on the same tick. Eating it first
+  // blocks other food and drinks. It has a 2-tick attack delay, 3-tick
   // eat delay, heals 20. Marlins heal 24 with standard food delays.
   halibut: {
     id: "halibut",
@@ -312,7 +310,7 @@ export function applyConsumable(input: ConsumeInput): ConsumeResult {
       ...delays,
       eatDelayUntilTick: input.currentTick + definition.delayTicks
     };
-    attackTimer = applyFoodAttackDelay(attackTimer);
+    attackTimer = applyFoodAttackDelay(attackTimer, input.currentTick);
   } else if (definition.kind === "fast_food") {
     // Source: Summer pie halves are 1-tick fast food; each half still adds the
     // standard 3-tick attack delay to an in-progress weapon delay.
@@ -323,7 +321,7 @@ export function applyConsumable(input: ConsumeInput): ConsumeResult {
       ...delays,
       eatDelayUntilTick: input.currentTick + definition.delayTicks
     };
-    attackTimer = applyFoodAttackDelay(attackTimer);
+    attackTimer = applyFoodAttackDelay(attackTimer, input.currentTick);
   } else if (definition.kind === "combo_food") {
     // Source: Halibut can be consumed on the same tick after other food/brew and
     // costs 2 ticks of attack delay with the standard 3-tick eat delay.
@@ -334,7 +332,7 @@ export function applyConsumable(input: ConsumeInput): ConsumeResult {
       ...delays,
       karambwanDelayUntilTick: input.currentTick + definition.delayTicks
     };
-    attackTimer = applyHalibutAttackDelay(attackTimer);
+    attackTimer = applyFoodAttackDelay(attackTimer, input.currentTick, 2);
   } else if (definition.kind === "karambwan") {
     const result = heal(stats, 18, "hitpoints");
     stats = result.stats;
@@ -343,10 +341,7 @@ export function applyConsumable(input: ConsumeInput): ConsumeResult {
       ...delays,
       karambwanDelayUntilTick: input.currentTick + definition.delayTicks
     };
-    attackTimer = applyKarambwanAttackDelay(
-      attackTimer,
-      isNhTickDelayActive(input.delays.eatDelayUntilTick, input.currentTick)
-    );
+    attackTimer = applyFoodAttackDelay(attackTimer, input.currentTick, 2);
   } else {
     const result = applyPotionEffect(input.item, stats);
     stats = result.stats;
@@ -444,6 +439,10 @@ export function visibleLevelRatio(stats: SimStats, stat: Exclude<StatKey, "hitpo
 
 function heal(stats: SimStats, amount: number, stat: "hitpoints"): { readonly stats: SimStats; readonly healed: number } {
   const current = stats[stat].current;
+  // An ordinary bite leaves an anglerfish or brew overheal intact.
+  if (current >= stats[stat].fixed) {
+    return { stats, healed: 0 };
+  }
   const next = Math.min(stats[stat].fixed, current + Math.max(0, Math.trunc(amount)));
   return {
     stats: setStat(stats, stat, next),
@@ -454,7 +453,9 @@ function heal(stats: SimStats, amount: number, stat: "hitpoints"): { readonly st
 function boostStat(stats: SimStats, stat: StatKey, flatBoost: number, percentBoost: number): SimStats {
   const value = stats[stat];
   const boost = flatBoost + Math.floor(value.fixed * percentBoost);
-  return setStat(stats, stat, Math.min(value.current + boost, value.fixed + boost));
+  const boosted = Math.min(value.current + boost, value.fixed + boost);
+  // Stat.boost leaves an existing stronger boost alone (for example, angler HP before a brew).
+  return boosted < value.current ? stats : setStat(stats, stat, boosted);
 }
 
 function drainStat(stats: SimStats, stat: StatKey, percent: number): SimStats {

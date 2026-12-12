@@ -2,10 +2,12 @@ import {
   BufferAttribute,
   BufferGeometry,
   Camera,
+  Color,
   Mesh,
   MeshBasicMaterial,
   NearestFilter,
   RepeatWrapping,
+  SRGBColorSpace,
   Texture,
   TextureLoader,
   Vector3
@@ -224,8 +226,10 @@ interface NhClientModelLightingConfig {
 }
 
 const ITEM_MODEL_FIELDS = ["maleModel0", "maleModel1", "maleModel2"] as const;
-const RASTERIZER_3D_BRIGHTNESS = 0.9;
+const RASTERIZER_3D_BRIGHTNESS = 0.7;
 const RASTERIZER_3D_COLOR_PALETTE = buildRasterizer3dColorPalette(RASTERIZER_3D_BRIGHTNESS, 0, 512);
+// The cache palette is in display space. Three's unlit vertex attributes are linear.
+const linearChannel = Array.from({ length: 256 }, (_, byte) => new Color().setRGB(byte / 255, 0, 0, SRGBColorSpace).r);
 const NH_UNTEXTURED_FACE_ID = -1;
 const NH_TEXTURE_SIZE = 128;
 const sharedNhPlayerTextureLoader = new TextureLoader();
@@ -1293,9 +1297,9 @@ function rs2hslToRgba(color: number, alpha = 0): readonly [number, number, numbe
   const rgb = RASTERIZER_3D_COLOR_PALETTE[color & 0xffff] ?? 1;
   const alphaByte = unsignedByte(alpha);
   return [
-    ((rgb >> 16) & 0xff) / 255,
-    ((rgb >> 8) & 0xff) / 255,
-    (rgb & 0xff) / 255,
+    linearChannel[(rgb >> 16) & 0xff],
+    linearChannel[(rgb >> 8) & 0xff],
+    linearChannel[rgb & 0xff],
     alphaByte === 0 ? 1 : 1 - alphaByte / 255
   ];
 }
@@ -1317,6 +1321,7 @@ function nhPlayerTexture(textureId: number, definition: NhTextureDefinition | un
   const texture =
     typeof Image === "undefined" ? new Texture() : sharedNhPlayerTextureLoader.load(url);
   texture.name = `nh-player-texture-${textureId}`;
+  texture.colorSpace = SRGBColorSpace;
   texture.wrapS = RepeatWrapping;
   texture.wrapT = RepeatWrapping;
   texture.magFilter = NearestFilter;

@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { createNhTileModel } from "./nh-tile-model.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -14,8 +15,8 @@ const objectOutputPath = path.join(projectRoot, "fixtures", "render", "maps", "i
 
 const tileScale = 0.5;
 const modelUnitScale = tileScale / 128;
-const terrainHeightScale = 0.08 / 128;
-const colorPalette = buildColorPalette(0.9, 0, 512);
+const terrainHeightScale = modelUnitScale;
+const colorPalette = buildColorPalette(0.7, 0, 512);
 const clientTransparentTerrainColor = 12345678;
 
 function underlayHsl(underlay) {
@@ -27,11 +28,17 @@ function underlayHsl(underlay) {
 
 function rgbIntToRgba(rgb, alpha = 0) {
   return [
-    ((rgb >> 16) & 0xff) / 255,
-    ((rgb >> 8) & 0xff) / 255,
-    (rgb & 0xff) / 255,
+    linearChannel((rgb >> 16) & 0xff),
+    linearChannel((rgb >> 8) & 0xff),
+    linearChannel(rgb & 0xff),
     alpha === 0 ? 1 : 1 - alpha / 255
   ];
+}
+
+// The client palette already contains display RGB. glTF COLOR_0 is linear.
+function linearChannel(byte) {
+  const n = byte / 255;
+  return n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4;
 }
 
 function clamp01(value) {
@@ -1249,6 +1256,58 @@ function makeGlb(name, mesh, extras, materialName) {
   return packGlb(gltf, binary);
 }
 
+// Use the native client's lit terrain and extend the view past the playable
+// rectangle. Inside it, retain the trainer's object list and collision rules
+// so the tree toggle and object actions still match what the player sees.
+async function bridArenaMesh(arena, textureDefs) {
+  const html = gunzipSync(await readFile(path.join(projectRoot, "src/ui/edgeville.bin"))).toString();
+  const { bundle, assets } = JSON.parse(html.match(/<script id="brid-lab-assets" type="application\/json">(.+?)<\/script>/s)[1]);
+  const { origin: [ox, oy], size, navigation, terrain, objects } = bundle.scene;
+  const nav = Buffer.from(assets[navigation], "base64");
+  const height = (x, y) => nav.readInt32LE(4 * (size * size + (x - ox) * (size + 1) + y - oy));
+  for (const tile of arena.tiles) {
+    const { x, y } = tile;
+    tile.height = height(x, y);
+    tile.heights = {
+      southWest: height(x, y), southEast: height(x + 1, y),
+      northEast: height(x + 1, y + 1), northWest: height(x, y + 1)
+    };
+  }
+  arena.source = "Brid Lab scene heights and lighting, bounded to the NH wilderness arena";
+  const mesh = createMesh();
+  const { west, east, south, north } = arena.bounds;
+  // Three 28-byte corners per face in the native export.
+  for (const layer of [terrain, objects]) {
+    const data = Buffer.from(assets[layer], "base64");
+    for (let i = 0; i < data.length; i += 84) {
+      const x = ox + (data.readInt32LE(i) + data.readInt32LE(i + 28) + data.readInt32LE(i + 56)) / 384;
+      const y = oy + (data.readInt32LE(i + 8) + data.readInt32LE(i + 36) + data.readInt32LE(i + 64)) / 384;
+      if (layer === objects && x >= west && x < east + 1 && y >= south && y < north + 1) continue;
+      if (layer === objects && (x < west - 14 || x >= east + 15 || y < south - 14)) continue;
+      const id = data.readUInt16LE(i + 24);
+      const texture = textureDefs.get(id);
+      const key = registerMaterial(mesh, `scene:${id}`, {
+        name: texture ? `cache-scene-texture-${id}` : "cache-scene-face-colors",
+        sceneLayer: "terrain", kind: texture ? "texture" : "vertex", unlit: true,
+        imageUri: texture && textureImageUri(texture)
+      });
+      const face = [];
+      for (let j = i; j < i + 84; j += 28) {
+        const position = [
+          (ox - west) * tileScale + data.readInt32LE(j) * modelUnitScale,
+          -data.readInt32LE(j + 4) * modelUnitScale,
+          (oy - south) * tileScale + data.readInt32LE(j + 8) * modelUnitScale
+        ];
+        const shade = linearChannel(255 * data[j + 26] / 127);
+        const color = texture ? [shade, shade, shade, 1] : paletteRgba(data.readUInt16LE(j + 12));
+        face.push(appendMeshVertex(mesh, position, [0, 1, 0], color, [data.readFloatLE(j + 16), data.readFloatLE(j + 20)]));
+      }
+      appendPrimitiveIndices(mesh, key, face);
+    }
+  }
+  return mesh;
+}
+
 const arena = JSON.parse(await readFile(arenaJsonPath, "utf8"));
 const placements = JSON.parse(await readFile(arenaObjectsPath, "utf8"));
 const models = JSON.parse(await readFile(cacheModelsPath, "utf8"));
@@ -1259,9 +1318,10 @@ const floorDefs = {
   underlays: new Map((floorMetadata.underlays ?? []).map((underlay) => [underlay.id, underlay])),
   overlays: new Map((floorMetadata.overlays ?? []).map((overlay) => [overlay.id, overlay]))
 };
-const terrainMesh = buildArenaMesh(arena, floorDefs, textureDefs);
+const terrainMesh = await bridArenaMesh(arena, textureDefs);
 const objectMesh = buildArenaObjectMesh(arena, placements, models, textureDefs);
 await mkdir(path.dirname(terrainOutputPath), { recursive: true });
+await writeFile(arenaJsonPath, JSON.stringify(arena, null, 2) + "\n");
 await writeFile(
   terrainOutputPath,
   makeGlb(

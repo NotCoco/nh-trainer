@@ -204,7 +204,7 @@ export function playerAttackGate(input: PlayerAttackGateInput): PlayerAttackGate
       attackRange: input.weapon.attackRange
     });
 
-    if (!reach.canReach) {
+    if (!reach.canReach || input.projectileLineOfSight === false) {
       return {
         canAttack: false,
         reason: "out-of-range",

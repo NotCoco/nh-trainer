@@ -147,7 +147,9 @@ export function encodeRiskFightObservation(input: RiskFightPolicyRuntimeInput & 
     projectileCount(opponentId, selfId, 1), projectileCount(opponentId, selfId, 2), projectileCount(selfId, opponentId, 1),
     Number(opponentWeapon === 27652), Number(isMaul(opponentWeapon)), Number(opponentWeapon === 21003),
     clamp(input.shaping[selfId], -32, 32) / 32, clamp(input.shaping[opponentId], -32, 32) / 32,
-    self.gmaul.queuedSpecs / 2, Number(self.gmaul.preloaded), self.gmaul.timeoutTicks / 5,
+    self.gmaul.queuedSpecs / 2, Number(self.gmaul.preloaded), self.gmaul.queuedAtTick === null
+      ? 0
+      : Math.max(0, (self.gmaul.preloadUntilTick ?? self.gmaul.queuedAtTick + 4) + 1 - state.tick) / 5,
     clamp((opponent.tile.x - self.tile.x) / scale / 9, -1, 1), clamp((opponent.tile.z - self.tile.z) / scale / 9, -1, 1),
     Number(movement[1]), Number(movement[2]), self.levels.magic / 120
   ], Math.fround);

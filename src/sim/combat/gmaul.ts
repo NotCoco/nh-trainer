@@ -15,9 +15,10 @@ export interface GmaulSpecState {
   readonly specBarVisibleTick?: number;
   readonly queuedSpecs: number;
   readonly preloaded: boolean;
-  readonly timeoutTicks: number;
+  readonly queuedAtTick: number | null;
+  readonly preloadUntilTick: number | null;
+  readonly homingPending: boolean;
   readonly specialEnergy: number;
-  readonly queuedTargetId?: string;
 }
 
 export interface GmaulTickResult {
@@ -38,12 +39,10 @@ export interface GmaulSpecEvent {
 export interface GmaulQueueOptions {
   readonly requireEnergy?: boolean;
   readonly requireSpecBarVisible?: boolean;
+  readonly preload?: boolean;
 }
 
 export const graniteMaulSpecEnergyCost = 50;
-// Retain PlayerCombat.queueGraniteMaulSpecial()'s five-tick expiry;
-// the exact OSRS preload expiry has not been independently confirmed.
-export const graniteMaulQueueTimeoutTicks = 5;
 
 export function createGmaulSpecState(specialEnergy = 100): GmaulSpecState {
   return {
@@ -51,7 +50,9 @@ export function createGmaulSpecState(specialEnergy = 100): GmaulSpecState {
     previousWeaponHadVisibleSpecBar: false,
     queuedSpecs: 0,
     preloaded: false,
-    timeoutTicks: 0,
+    queuedAtTick: null,
+    preloadUntilTick: null,
+    homingPending: false,
     specialEnergy: clampEnergy(specialEnergy)
   };
 }
@@ -66,15 +67,11 @@ export function updateGmaulEquipment(
 ): GmaulSpecState {
   if (!input.equippedGraniteMaul) {
     return {
-      ...state,
+      ...clearQueuedGmaulSpecs(state),
       equippedGraniteMaul: false,
       previousWeaponHadVisibleSpecBar: input.previousWeaponHadVisibleSpecBar,
       gmaulEquippedTick: undefined,
-      specBarVisibleTick: undefined,
-      queuedSpecs: 0,
-      preloaded: false,
-      timeoutTicks: 0,
-      queuedTargetId: undefined
+      specBarVisibleTick: undefined
     };
   }
 
@@ -138,12 +135,19 @@ export function queueGmaulSpec(
     };
   }
 
-  const queuedCount = Math.max(1, Math.trunc(count));
+  const liveState = state.preloadUntilTick !== null && currentTick > state.preloadUntilTick
+    ? clearQueuedGmaulSpecs(state)
+    : state;
+  const queuedCount = Math.min(2, Math.max(1, Math.trunc(count)));
   return {
     state: {
-      ...state,
-      queuedSpecs: state.queuedSpecs + queuedCount,
-      timeoutTicks: graniteMaulQueueTimeoutTicks
+      ...liveState,
+      queuedSpecs: Math.min(2, liveState.queuedSpecs + queuedCount),
+      queuedAtTick: currentTick,
+      // PlayerCombat accepts a deselected preload on the arming tick and the next two ticks.
+      preloadUntilTick: options.preload === true ? currentTick + 2 : null,
+      preloaded: options.preload === true,
+      homingPending: options.preload === false
     },
     event: {
       kind: "gmaul-spec",
@@ -155,36 +159,14 @@ export function queueGmaulSpec(
   };
 }
 
-export function tickGmaulQueue(state: GmaulSpecState): GmaulTickResult {
-  if (state.timeoutTicks <= 0) {
-    return {
-      state,
-      autoAttackRequested: false,
-      expired: false
-    };
-  }
-
-  const timeoutTicks = state.timeoutTicks - 1;
-  if (timeoutTicks === 0) {
-    return {
-      state: {
-        ...state,
-        timeoutTicks: 0,
-        queuedSpecs: 0,
-        preloaded: false,
-        queuedTargetId: undefined
-      },
-      autoAttackRequested: false,
-      expired: state.queuedSpecs > 0
-    };
+export function tickGmaulQueue(state: GmaulSpecState, currentTick: number): GmaulTickResult {
+  if (state.preloadUntilTick !== null && currentTick > state.preloadUntilTick) {
+    return { state: clearQueuedGmaulSpecs(state), autoAttackRequested: false, expired: true };
   }
 
   return {
-    state: {
-      ...state,
-      timeoutTicks
-    },
-    autoAttackRequested: !state.preloaded && timeoutTicks === graniteMaulQueueTimeoutTicks - 1,
+    state: state.homingPending ? { ...state, homingPending: false } : state,
+    autoAttackRequested: state.homingPending,
     expired: false
   };
 }
@@ -198,7 +180,9 @@ export function clearQueuedGmaulSpecs(state: GmaulSpecState): GmaulSpecState {
     ...state,
     queuedSpecs: 0,
     preloaded: false,
-    queuedTargetId: undefined
+    queuedAtTick: null,
+    preloadUntilTick: null,
+    homingPending: false
   };
 }
 
@@ -226,12 +210,7 @@ export function consumeQueuedGmaulSpecs(
 
   if (!input.meleeReachable || (input.attackStyle !== undefined && input.attackStyle === "magic")) {
     return {
-      state: {
-        ...state,
-        queuedSpecs: 0,
-        preloaded: false,
-        queuedTargetId: undefined
-      },
+      state: clearQueuedGmaulSpecs(state),
       event: {
         kind: "gmaul-spec",
         outcome: "failed",
@@ -246,12 +225,7 @@ export function consumeQueuedGmaulSpecs(
   const usableSpecs = Math.min(state.queuedSpecs, Math.floor(state.specialEnergy / graniteMaulSpecEnergyCost));
   if (usableSpecs <= 0) {
     return {
-      state: {
-        ...state,
-        queuedSpecs: 0,
-        preloaded: false,
-        queuedTargetId: undefined
-      },
+      state: clearQueuedGmaulSpecs(state),
       event: {
         kind: "gmaul-spec",
         outcome: "failed",
@@ -265,11 +239,7 @@ export function consumeQueuedGmaulSpecs(
 
   return {
     state: {
-      ...state,
-      queuedSpecs: 0,
-      preloaded: false,
-      timeoutTicks: 0,
-      queuedTargetId: undefined,
+      ...clearQueuedGmaulSpecs(state),
       specialEnergy: clampEnergy(state.specialEnergy - usableSpecs * graniteMaulSpecEnergyCost)
     },
     event: {

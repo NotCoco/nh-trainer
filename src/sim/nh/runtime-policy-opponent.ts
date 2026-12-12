@@ -6,7 +6,7 @@ import type { EquipmentSlot, VisibleEquipment, VisibleEquipmentItem } from "../c
 import type { CombatLevels, CombatStyle } from "../combat/formulas";
 import type { BonusTable } from "../combat/formulas";
 import { aggregateVisibleEquipmentBonuses, type EquipmentBonusRow } from "../equipment/equipment";
-import { updateGmaulEquipment } from "../combat/gmaul";
+import { createGmaulSpecState, updateGmaulEquipment } from "../combat/gmaul";
 import {
   canAttack as canAttackByTimer,
   createAttackTimerState,
@@ -4150,18 +4150,8 @@ function runtimePolicyPerformEmergencyRecovery(
         autocastSpellId: null,
         defensiveCast: false,
         specialActive: false,
-        gmaul: {
-          ...actor.gmaul,
-          equippedGraniteMaul: false,
-          previousWeaponHadVisibleSpecBar: false,
-          gmaulEquippedTick: undefined,
-          specBarVisibleTick: undefined,
-          queuedSpecs: 0,
-          preloaded: false,
-          timeoutTicks: 0,
-          specialEnergy: 100,
-          queuedTargetId: undefined
-        }
+        gmaul: createGmaulSpecState(),
+        gmaulRecentAttack: undefined
       }
     }
   };

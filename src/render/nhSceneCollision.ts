@@ -103,7 +103,7 @@ interface TileCornerHeights {
 }
 
 const tileScale = 0.5;
-const terrainHeightScale = 0.08 / 128;
+const terrainHeightScale = tileScale / 128;
 const tileEpsilon = 0.0001;
 
 export const NH_OBJECT_MASK = 0x100;

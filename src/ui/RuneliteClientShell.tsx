@@ -608,7 +608,7 @@ export const RUNELITE_DEFAULT_CLIENT_CONFIG_SNAPSHOT: RuneliteClientConfigSnapsh
   },
   stretchedMode: {
     enabled: true,
-    keepAspectRatio: false,
+    keepAspectRatio: true,
     increasedPerformance: false,
     integerScaling: false,
     scalingFactor: 50
@@ -842,7 +842,7 @@ export const RUNELITE_DEFAULT_CLIENT_CONFIG_SNAPSHOT: RuneliteClientConfigSnapsh
     inLastManStandingArea: false,
     showFightHistoryPanel: true,
     fightHistoryRenderLimit: 200,
-    showFightOverlay: true,
+    showFightOverlay: false,
     showOverlayTitle: false,
     showOverlayNames: true,
     showOverlayOffPray: true,
@@ -2382,7 +2382,7 @@ const runeliteConfigDescriptors: readonly RuneliteConfigDescriptorModel[] = [
         description: "Keeps the aspect ratio when stretching.",
         position: 1,
         type: "boolean",
-        defaultValue: false
+        defaultValue: true
       },
       {
         keyName: "increasedPerformance",
@@ -2755,7 +2755,7 @@ const runeliteConfigDescriptors: readonly RuneliteConfigDescriptorModel[] = [
         position: 2000,
         section: "overlay",
         type: "boolean",
-        defaultValue: true
+        defaultValue: false
       },
       {
         keyName: "showOverlayTitle",
@@ -4955,7 +4955,6 @@ export function RuneliteClientShell({
         data-source-stretched-offset-x={stretchedClientLayout.offsetX}
         data-source-stretched-offset-y={stretchedClientLayout.offsetY}
         data-source-stretched-canvas-location={RUNELITE_STRETCHED_CANVAS_LOCATION_SOURCE}
-        data-source-optimization="trainer keeps the WebGL render target at real dimensions and CSS-stretches the composed client panel"
         style={runeliteClientPanelFrameStyle(stretchedClientLayout)}
       >
       <div
@@ -5691,8 +5690,7 @@ function runeliteClientPanelStyle(
   }
 
   if (stretchedLayout.enabled) {
-    // Intentional trainer optimization: keep the WebGL render target at Nh fixed-client dimensions and stretch
-    // the already-composited client panel. Input handlers translate stretched coordinates back to source pixels.
+    // Keep input and HUD layout in client pixels. The scene's backing buffer follows the displayed size.
     style.left = stretchedLayout.offsetX;
     style.top = stretchedLayout.offsetY;
     style.transform = `scale(${stretchedLayout.scaleX}, ${stretchedLayout.scaleY})`;

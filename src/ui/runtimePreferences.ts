@@ -46,8 +46,10 @@ export const NH_TRAINER_SPELLBOOK_REORDER_ENABLED_STORAGE_KEY = "nhTrainer.spell
 export const NH_TRAINER_SPELLBOOK_REORDER_ORDERS_STORAGE_KEY = "nhTrainer.spellbookReorder.orders.v1";
 export const NH_TRAINER_PVP_FIGHT_HISTORY_LIMIT = 50;
 export const BROWSER_CLIENT_WINDOW_TITLEBAR_HEIGHT = 24;
-export const BROWSER_CLIENT_WINDOW_MIN_WIDTH = 420;
-export const BROWSER_CLIENT_WINDOW_MIN_HEIGHT = 300;
+const BROWSER_CLIENT_WINDOW_BORDERS = 2;
+export const BROWSER_CLIENT_WINDOW_MIN_WIDTH = RUNELITE_FIXED_CLIENT_WIDTH + BROWSER_CLIENT_WINDOW_BORDERS;
+export const BROWSER_CLIENT_WINDOW_MIN_HEIGHT =
+  RUNELITE_FIXED_CLIENT_HEIGHT + BROWSER_CLIENT_WINDOW_TITLEBAR_HEIGHT + BROWSER_CLIENT_WINDOW_BORDERS;
 
 export function isRuntimeInventorySlot(value: unknown): value is RuntimeInventorySlot | null {
   if (value === null) {
@@ -457,32 +459,35 @@ export function isBrowserClientWindowBounds(value: unknown): value is BrowserCli
 export function defaultBrowserClientWindowBounds(): BrowserClientWindowBounds {
   const viewportWidth = typeof window === "undefined" ? 1200 : window.innerWidth;
   const viewportHeight = typeof window === "undefined" ? 720 : window.innerHeight;
-  const width = Math.max(
-    BROWSER_CLIENT_WINDOW_MIN_WIDTH,
-    Math.min(viewportWidth - 32, 1043)
-  );
-  const height = Math.max(
-    BROWSER_CLIENT_WINDOW_MIN_HEIGHT,
-    Math.min(viewportHeight - 32, 503 + BROWSER_CLIENT_WINDOW_TITLEBAR_HEIGHT)
-  );
+  const availableWidth = Math.min(viewportWidth - 32, 1190) - RUNELITE_PLUGIN_TOOLBAR_WIDTH - BROWSER_CLIENT_WINDOW_BORDERS;
+  const availableHeight = viewportHeight - 144 - BROWSER_CLIENT_WINDOW_TITLEBAR_HEIGHT - BROWSER_CLIENT_WINDOW_BORDERS;
+  const scale = Math.max(1, Math.min(availableWidth / RUNELITE_FIXED_CLIENT_WIDTH, availableHeight / RUNELITE_FIXED_CLIENT_HEIGHT));
+  const width = Math.round(RUNELITE_FIXED_CLIENT_WIDTH * scale) + RUNELITE_PLUGIN_TOOLBAR_WIDTH + BROWSER_CLIENT_WINDOW_BORDERS;
+  const height = Math.round(RUNELITE_FIXED_CLIENT_HEIGHT * scale) + BROWSER_CLIENT_WINDOW_TITLEBAR_HEIGHT + BROWSER_CLIENT_WINDOW_BORDERS;
   return clampBrowserClientWindowBounds({
     x: Math.max(8, Math.round((viewportWidth - width) / 2)),
-    y: Math.max(8, Math.round((viewportHeight - height) / 2)),
+    y: Math.max(120, Math.round((viewportHeight - height) / 2)),
     width,
     height
   });
 }
 
-export function clampBrowserClientWindowBounds(bounds: BrowserClientWindowBounds): BrowserClientWindowBounds {
+export function clampBrowserClientWindowBounds(
+  bounds: BrowserClientWindowBounds,
+  minimum: Pick<BrowserClientWindowBounds, "width" | "height"> = {
+    width: BROWSER_CLIENT_WINDOW_MIN_WIDTH,
+    height: BROWSER_CLIENT_WINDOW_MIN_HEIGHT
+  }
+): BrowserClientWindowBounds {
   const viewportWidth = typeof window === "undefined" ? bounds.width : window.innerWidth;
   const viewportHeight = typeof window === "undefined" ? bounds.height : window.innerHeight;
   const width = Math.max(
-    BROWSER_CLIENT_WINDOW_MIN_WIDTH,
-    Math.min(Math.max(BROWSER_CLIENT_WINDOW_MIN_WIDTH, viewportWidth), Math.round(bounds.width))
+    minimum.width,
+    Math.min(viewportWidth, Math.round(bounds.width))
   );
   const height = Math.max(
-    BROWSER_CLIENT_WINDOW_MIN_HEIGHT,
-    Math.min(Math.max(BROWSER_CLIENT_WINDOW_MIN_HEIGHT, viewportHeight), Math.round(bounds.height))
+    minimum.height,
+    Math.min(viewportHeight, Math.round(bounds.height))
   );
   return {
     width,
@@ -492,33 +497,18 @@ export function clampBrowserClientWindowBounds(bounds: BrowserClientWindowBounds
   };
 }
 
-/**
- * Fixed-mode snap: when RuneLite Stretched Mode is off, the client stays at exactly 765x503 (1:1).
- * Resizing the window snaps it to the client size plus exactly the sidebar width on the right, so
- * there is no black padding around the fixed client.
- */
-export function browserClientWindowFixedSnapSize(
+export function browserClientWindowSizeLimits(
   element: HTMLElement | null
-): { readonly width: number; readonly height: number } | null {
+): { readonly width: number; readonly height: number; readonly snap: boolean } {
   const shell = element?.querySelector<HTMLElement>(".runeliteClientShell");
-  if (!shell || shell.dataset.runeliteStretchedEnabled !== "false") {
-    return null;
-  }
-  const sidebarOpen = shell.dataset.sidebarOpen === "true";
-  const panelOpen = shell.dataset.pluginPanelOpen === "true";
+  const sidebarOpen = shell?.dataset.sidebarOpen === "true";
+  const panelOpen = shell?.dataset.pluginPanelOpen === "true";
   const sidebarWidth = sidebarOpen
     ? RUNELITE_PLUGIN_TOOLBAR_WIDTH + (panelOpen ? RUNELITE_PLUGIN_WRAPPED_WIDTH : 0)
     : 0;
   return {
-    width: RUNELITE_FIXED_CLIENT_WIDTH + sidebarWidth,
-    height: RUNELITE_FIXED_CLIENT_HEIGHT + BROWSER_CLIENT_WINDOW_TITLEBAR_HEIGHT
+    width: BROWSER_CLIENT_WINDOW_MIN_WIDTH + sidebarWidth,
+    height: BROWSER_CLIENT_WINDOW_MIN_HEIGHT,
+    snap: shell?.dataset.runeliteStretchedEnabled === "false"
   };
-}
-
-export function clampBrowserClientWindowBoundsWithFixedSnap(
-  bounds: BrowserClientWindowBounds,
-  element: HTMLElement | null
-): BrowserClientWindowBounds {
-  const snap = browserClientWindowFixedSnapSize(element);
-  return clampBrowserClientWindowBounds(snap ? { ...bounds, width: snap.width, height: snap.height } : bounds);
 }

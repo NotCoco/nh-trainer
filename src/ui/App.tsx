@@ -239,8 +239,8 @@ export function App(): JSX.Element {
             </span>
           </h1>
           <p className="nhSiteIntroStatement">
-            Free OSRS-style NH PvP practice against a trained AI opponent, in your browser.
-            Practise gear switches, prayers, movement and combos with NH stake, DMM, and Risk Fight setups.
+            Practise OSRS gear switches, prayers and combos in your browser.
+            Choose NH stake, DMM, Risk Fight or Brid Lab in Edgeville.
           </p>
           <p className="nhSiteSourceLine">
             <a href="https://github.com/NotCoco/nh-trainer" target="_blank" rel="noreferrer">
@@ -253,23 +253,21 @@ export function App(): JSX.Element {
             <span aria-hidden="true"> / </span>
             <a href="#practice-guide">Practice guide</a>
           </p>
-          <div className="nhSiteIntroDetails" aria-label="Project focus and browser profile">
-            <div>
-              <span>Focus</span>
-              <strong>Client feel, combat timing, and movement</strong>
-            </div>
-            <div>
-              <span>Profile</span>
-              <strong>Settings and setup save in this browser</strong>
-            </div>
-          </div>
           <div className="nhSiteUpdates" aria-label="Update history">
-            <details className="nhSiteUpdatesDropdown" open>
+            <details className="nhSiteUpdatesDropdown">
               <summary>
                 <span>Latest update</span>
-                <strong>September 20, 2026</strong>
+                <strong>December 10, 2026</strong>
               </summary>
               <div className="nhSiteUpdateHistory">
+                <section className="nhSiteUpdateCard" aria-label="Updates - December 10, 2026">
+                  <span>December 10, 2026</span>
+                  <ul>
+                    <li>Brid Lab opens in Edgeville. Walk out of the bank to start a fight.</li>
+                    <li>Updated attack timing, combo eating, PID, spell hits and granite maul specials.</li>
+                    <li>Improved terrain, character colours and camera framing. The game stays at least 765 × 503.</li>
+                  </ul>
+                </section>
                 <section className="nhSiteUpdateCard" aria-label="Updates - September 20, 2026">
                   <span>Updates - September 20, 2026</span>
                   <ul>
@@ -373,16 +371,15 @@ export function App(): JSX.Element {
           <details className="nhSiteMoreInfo">
             <summary>More info</summary>
             <p>
-              The opponent is a trained NH bot, not a scripted rotation. It uses the current fight
-              setup and learned policy to choose gear, prayers, supplies, movement, and attacks. More
-              detailed information is available in the GitHub repo.
+              NH stake, DMM and Risk Fight each have a trained opponent. Brid Lab uses its own
+              hybrid opponent and lets you change kits in Edgeville.
+            </p>
+            <p className="nhSiteNotice">
+              Free unofficial fan/practice project. Created using intellectual property belonging to
+              Jagex Limited under the terms of Jagex&apos;s Fan Content Policy. This content is not
+              endorsed by or affiliated with Jagex.
             </p>
           </details>
-          <p className="nhSiteNotice">
-            Free unofficial fan/practice project. Created using intellectual property belonging to
-            Jagex Limited under the terms of Jagex&apos;s Fan Content Policy. This content is not
-            endorsed by or affiliated with Jagex.
-          </p>
         </section>
       </div>
       <Suspense fallback={<RuntimeSceneViewerFallback />}>
@@ -397,7 +394,7 @@ export function App(): JSX.Element {
           onDmmHardPolicyNeeded={ensureDmmHardPolicyLoaded}
         />
       </Suspense>
-      <Analytics />
+      {!["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname) ? <Analytics /> : null}
     </main>
   );
 }

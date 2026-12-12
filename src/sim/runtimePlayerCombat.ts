@@ -8,7 +8,6 @@ import {
   clearQueuedGmaulSpecs,
   consumeQueuedGmaulSpecs,
   createGmaulSpecState,
-  graniteMaulQueueTimeoutTicks,
   graniteMaulSpecEnergyCost,
   queueGmaulSpec,
   tickGmaulQueue,
@@ -118,6 +117,7 @@ export interface RuntimePlayerCombatActorState {
   readonly attackStyleSignalTick: number;
   readonly specialActive: boolean;
   readonly gmaul: GmaulSpecState;
+  readonly gmaulRecentAttack?: { readonly targetId: RuntimeActorId; readonly tick: number };
   readonly gmaulSpecsUsed: number;
   readonly voidwakerSpecsUsed: number;
   readonly vlsSpecsUsed: number;
@@ -135,7 +135,7 @@ export interface RuntimePlayerCombatActorState {
   readonly vengeanceTrinketCharges: number;
   readonly lastVengeanceTrinketCastTick: number;
   readonly vengeanceTrinketCasts: number;
-  // Source: RingOfRecoil.check() reflects ceil(damage * 0.1) per hit taken while
+  // Source: RingOfRecoil.check() reflects floor(damage / 10) + 1 per nonzero hit while
   // charges remain; the ring shatters after 40 total reflected damage.
   readonly recoilCharges: number;
   /** Total unbroken recoil rings, including the equipped ring. */
@@ -171,8 +171,6 @@ export interface RuntimePlayerQueuedHit {
   readonly hitChance: number;
   readonly defenderProtectionPrayer?: ProtectionPrayerId;
   readonly freezeDurationTicks?: number;
-  readonly bloodHealFraction?: number;
-  readonly bloodHealMultiplier?: number;
   readonly boltEffect?: RuntimePlayerCombatBoltEffect;
   readonly defenceDrainFraction?: number;
 }
@@ -1042,7 +1040,7 @@ export function createRuntimePlayerCombatState(input: {
     tick: 0,
     riskFight: input.riskFight ?? false,
     combatStartTick: runtimePlayerCombatSafeStartTick(input.combatStartTick),
-    zurielsStaffCastCooldownTicks: input.zurielsStaffCastCooldownTicks ?? 4,
+    zurielsStaffCastCooldownTicks: input.zurielsStaffCastCooldownTicks ?? 5,
     crossbowRapidCooldownTicks: input.crossbowRapidCooldownTicks ?? 5,
     randomSeed,
     ...processOrderState,
@@ -1095,25 +1093,22 @@ export function requestRuntimePlayerCombatAttack(
   ) {
     return state;
   }
+  const attacker = state.actors[attackerId];
+  const gmaul = attacker.gmaul.preloadUntilTick !== null && state.tick > attacker.gmaul.preloadUntilTick
+    ? clearQueuedGmaulSpecs(attacker.gmaul)
+    : attacker.gmaul;
   return {
     ...state,
     actors: {
       ...state.actors,
       [attackerId]: {
-        ...state.actors[attackerId],
+        ...attacker,
         targetId: defenderId,
         queuedSpellId: null,
         lastTargetId: defenderId,
         lastTargetTimeoutTicks: 5,
-        // Clicking the opponent releases the double-click preload into the normal melee route.
-        gmaul: state.actors[attackerId].gmaul.preloaded
-          ? {
-              ...state.actors[attackerId].gmaul,
-              preloaded: false,
-              queuedTargetId: defenderId,
-              timeoutTicks: graniteMaulQueueTimeoutTicks
-            }
-          : state.actors[attackerId].gmaul
+        // Clicking the target releases a live preload without extending its deadline.
+        gmaul: gmaul.preloaded ? { ...gmaul, preloaded: false } : gmaul
       }
     }
   };
@@ -1157,8 +1152,7 @@ export function resetRuntimePlayerCombatActorTarget(
   actorId: RuntimeActorId
 ): RuntimePlayerCombatState {
   const actor = state.actors[actorId];
-  if (actor.targetId === null && actor.queuedSpellId === null && actor.gmaul.queuedTargetId === undefined &&
-    (actor.gmaul.queuedSpecs === 0 || (actor.gmaul.preloaded && !actor.specialActive))) {
+  if (actor.targetId === null && actor.queuedSpellId === null) {
     return state;
   }
 
@@ -1170,14 +1164,7 @@ export function resetRuntimePlayerCombatActorTarget(
         ...actor,
         targetId: null,
         queuedSpellId: null,
-        // Movement, food, potions and inventory equipment resets end the attack
-        // lock. Keep a live preload, but require an opponent click to release it.
-        specialActive: actor.gmaul.queuedSpecs > 0 ? false : actor.specialActive,
-        gmaul: {
-          ...actor.gmaul,
-          queuedTargetId: undefined,
-          preloaded: actor.gmaul.queuedSpecs > 0
-        }
+        gmaul: actor.gmaul.preloadUntilTick !== null ? { ...actor.gmaul, preloaded: true } : actor.gmaul
       }
     }
   };
@@ -1319,6 +1306,7 @@ export function resetRuntimePlayerCombatActorPolicyFreshFight(
           equippedGraniteMaul: weaponId === "granite_maul",
           previousWeaponHadVisibleSpecBar: profile.hasVisibleSpecBar
         }),
+        gmaulRecentAttack: undefined,
         gmaulSpecsUsed: 0,
         voidwakerSpecsUsed: 0,
         vlsSpecsUsed: 0,
@@ -1375,6 +1363,9 @@ function resetRuntimePlayerCombatActorPolicyDeath(actor: RuntimePlayerCombatActo
     lastSpecKind: "none",
     previousSpecKind: "none",
     lastSpecTick: -1,
+    gmaul: clearQueuedGmaulSpecs(actor.gmaul),
+    gmaulRecentAttack: undefined,
+    specialActive: false,
     vengeanceActive: false,
     vengeanceCooldownUntilTick: 0,
     lastVengeanceTrinketCastTick: -1,
@@ -1535,11 +1526,13 @@ export function toggleRuntimePlayerCombatSpecial(
   }
 
   if (special.id === "granite_maul") {
+    const selected = !actor.specialActive;
     const queued = queueGmaulSpec(actor.gmaul, state.tick, 1, {
       requireEnergy: false,
       // Source: PlayerCombat.toggleSpecial() checks the current server weapon only; the client spec-bar
       // visibility gate is already represented by whether a button/orb action packet could be sent.
-      requireSpecBarVisible: false
+      requireSpecBarVisible: false,
+      preload: !selected
     });
     if (queued.event.outcome !== "queued") {
       return {
@@ -1552,36 +1545,14 @@ export function toggleRuntimePlayerCombatSpecial(
       };
     }
 
-    const queuedTargetId = actor.targetId ?? actor.gmaul.queuedTargetId;
-    // OSRS preload input: one click requests a hit, two hold the queue, a third releases it.
-    // Demonstration: https://www.reddit.com/r/2007scape/comments/j8ljnw/
-    // Extra clicks after release cannot re-arm the queue; energy still caps the number of hits.
-    const preloaded = queued.state.queuedSpecs === 2;
-    const nextGmaul = { ...queued.state, preloaded, queuedTargetId };
-    const nextActor = {
-      ...actor,
-      targetId: preloaded ? null : actor.targetId,
-      specialActive: !preloaded,
-      gmaul: nextGmaul
-    };
-    const nextState = applyGmaulTripleClickAutoTarget(
-      {
-        ...state,
-        actors: {
-          ...state.actors,
-          [actorId]: nextActor
-        }
-      },
-      actorId,
-      actor.gmaul.queuedSpecs
-    );
-    const resultActor = nextState.actors[actorId];
+    const gmaul = { ...queued.state, preloaded: !selected && actor.targetId === null };
+    const nextActor = { ...actor, specialActive: selected, gmaul };
     return {
-      state: nextState,
+      state: { ...state, actors: { ...state.actors, [actorId]: nextActor } },
       mutation: actor.specialActive ? "deactivate-queue-gmaul" : "queue-gmaul",
-      specialActive: resultActor.specialActive,
-      specialEnergy: resultActor.gmaul.specialEnergy,
-      queuedGraniteMaulSpecs: resultActor.gmaul.queuedSpecs
+      specialActive: selected,
+      specialEnergy: gmaul.specialEnergy,
+      queuedGraniteMaulSpecs: gmaul.queuedSpecs
     };
   }
 
@@ -1749,28 +1720,6 @@ export function castRuntimePlayerCombatVengeanceSpell(
   };
 }
 
-function applyGmaulTripleClickAutoTarget(
-  state: RuntimePlayerCombatState,
-  actorId: RuntimeActorId,
-  queuedSpecsBeforeClick: number
-): RuntimePlayerCombatState {
-  if (queuedSpecsBeforeClick < 2) {
-    return state;
-  }
-  const actor = state.actors[actorId];
-  const targetId = (actor.targetId ?? actor.gmaul.queuedTargetId) as RuntimeActorId | undefined;
-  if (targetId == null || targetId === actorId) {
-    return state;
-  }
-  const target = state.actors[targetId];
-  if (!target || isRuntimePlayerCombatActorDead(target, state.tick)) {
-    return state;
-  }
-  // The third click may restore the active target held by the second click.
-  // Combat history and the existence of a practice opponent do not grant a lock.
-  return requestRuntimePlayerCombatAttack(state, actorId, targetId);
-}
-
 export function setRuntimePlayerCombatPrayers(
   state: RuntimePlayerCombatState,
   actorId: RuntimeActorId,
@@ -1791,7 +1740,11 @@ export function setRuntimePlayerCombatPrayers(
         ...(protectionChanged
           ? {
               policyDefencePrayerSwitchTick: state.tick,
-              policyDefencePrayerPrevious: previousProtection,
+              // Multiple clicks before one update cannot make an intermediate
+              // prayer protect against damage launched on that same tick.
+              policyDefencePrayerPrevious: actor.policyDefencePrayerSwitchTick === state.tick
+                ? actor.policyDefencePrayerPrevious
+                : previousProtection,
               policyDefencePrayerCurrent: currentProtection
             }
           : {})
@@ -1907,12 +1860,13 @@ export function advanceRuntimePlayerCombat(
   queuedHits = appliedHits.queuedHits;
   events.push(...appliedHits.events);
 
-  actors = tickRuntimePlayerCombatSpecialQueues(actors, currentTick, input.tileScale);
-
   if (!runtimePlayerCombatIsFightCountdownActive(state, currentTick)) {
     for (const actorId of processOrderState.processOrder) {
       const processedActorIds = processOrderState.processOrder.slice(0, processOrderState.processOrder.indexOf(actorId));
-      const actor = actors[actorId];
+      const actor = prepareRuntimePlayerCombatGraniteMaul(actors, actorId, currentTick, processedActorIds, input);
+      if (actor !== actors[actorId]) {
+        actors = { ...actors, [actorId]: actor };
+      }
       const targetId = actor.targetId;
       if (!targetId || isRuntimePlayerCombatActorDead(actor, currentTick)) {
         continue;
@@ -1965,9 +1919,8 @@ export function advanceRuntimePlayerCombat(
         input.projectileLineOfSight?.[actorId],
         targetHasAlreadyProcessed,
         input.tileScale,
-        state.zurielsStaffCastCooldownTicks ?? 4,
-        state.crossbowRapidCooldownTicks ?? 5,
-        state.riskFight === true
+        state.zurielsStaffCastCooldownTicks ?? 5,
+        state.crossbowRapidCooldownTicks ?? 5
       );
       actors = mergeRuntimePlayerCombatAttemptActorsAfterPidMovement(
         actors,
@@ -1981,23 +1934,16 @@ export function advanceRuntimePlayerCombat(
       queuedHits.push(...attempted.queuedHits);
       events.push(...attempted.events);
       randomSeed = attempted.randomSeed;
-      if (state.riskFight) {
-        // A zero-delay PID melee hit must land before the later actor attacks.
-        // Keep the established NH/DMM processing path unchanged.
-        const pidHits = applyRuntimePlayerCombatDueHits(actors, queuedHits, currentTick, input.tileScale);
-        actors = pidHits.actors;
-        queuedHits = pidHits.queuedHits;
-        events.push(...pidHits.events);
-      }
+      // The next player processes any zero-delay damage before taking their turn.
+      const pidHits = applyRuntimePlayerCombatDueHits(actors, queuedHits, currentTick, input.tileScale);
+      actors = pidHits.actors;
+      queuedHits = pidHits.queuedHits;
+      events.push(...pidHits.events);
       if (attempted.routeRequest) {
         routeRequests.push(attempted.routeRequest);
       }
     }
   }
-  const immediateAppliedHits = applyRuntimePlayerCombatDueHits(actors, queuedHits, currentTick, input.tileScale);
-  actors = breakRuntimePlayerCombatDistantFreezes(immediateAppliedHits.actors, currentTick, input.tileScale);
-  queuedHits = immediateAppliedHits.queuedHits;
-  events.push(...immediateAppliedHits.events);
   actors = tickRuntimePlayerCombatSpecialRestore(actors);
   actors = breakRuntimePlayerCombatDistantFreezes(actors, currentTick, input.tileScale);
   const nextCombatStartTick = runtimePlayerCombatNextStartTickAfterDeaths(state.combatStartTick, events);
@@ -2007,7 +1953,7 @@ export function advanceRuntimePlayerCombat(
       tick: currentTick + 1,
       riskFight: state.riskFight,
       combatStartTick: nextCombatStartTick,
-      zurielsStaffCastCooldownTicks: state.zurielsStaffCastCooldownTicks ?? 4,
+      zurielsStaffCastCooldownTicks: state.zurielsStaffCastCooldownTicks ?? 5,
       crossbowRapidCooldownTicks: state.crossbowRapidCooldownTicks ?? 5,
       randomSeed,
       ...processOrderState,
@@ -2445,7 +2391,7 @@ function applyRuntimePlayerCombatDueHits(
   }
   return {
     actors: nextActors,
-    queuedHits: remainingHits,
+    queuedHits: remainingHits.filter((hit) => !isRuntimePlayerCombatActorDead(nextActors[hit.defenderId], currentTick)),
     events
   };
 }
@@ -2559,6 +2505,7 @@ function syncRuntimePlayerCombatActor(
           supplyDelays: createSupplyDelayState(),
           specialActive: false,
           gmaul: createGmaulSpecState(100),
+          gmaulRecentAttack: undefined,
           gmaulSpecsUsed: 0,
           voidwakerSpecsUsed: 0,
           vlsSpecsUsed: 0,
@@ -2612,45 +2559,28 @@ function syncRuntimePlayerCombatActor(
   };
 }
 
-function tickRuntimePlayerCombatSpecialQueues(
+function prepareRuntimePlayerCombatGraniteMaul(
   actors: Readonly<Record<RuntimeActorId, RuntimePlayerCombatActorState>>,
+  actorId: RuntimeActorId,
   tick: number,
-  tileScale: number | undefined
-): Readonly<Record<RuntimeActorId, RuntimePlayerCombatActorState>> {
-  let nextActors = actors;
-
-  for (const actorId of ["local-player", "opponent"] as const) {
-    const actor = nextActors[actorId];
-    const ticked = tickGmaulQueue(actor.gmaul);
-    let nextActor: RuntimePlayerCombatActorState = ticked.state === actor.gmaul
-      ? actor
-      : { ...actor, gmaul: ticked.state, specialActive: ticked.expired ? false : actor.specialActive };
-    const queuedTargetId = nextActor.gmaul.queuedTargetId as RuntimeActorId | undefined;
-    if (ticked.autoAttackRequested && nextActor.targetId === null && queuedTargetId !== null && queuedTargetId !== undefined) {
-      const target = nextActors[queuedTargetId];
-      if (
-        target &&
-        !isRuntimePlayerCombatActorDead(target, tick) &&
-        canRuntimePlayerGraniteMaulAutoAttackLastTarget(nextActor, target, tileScale)
-      ) {
-        nextActor = {
-          ...nextActor,
-          targetId: target.id,
-          lastTargetId: target.id,
-          lastTargetTimeoutTicks: 5
-        };
-      }
-    }
-
-    if (nextActor !== actor) {
-      nextActors = {
-        ...nextActors,
-        [actorId]: nextActor
-      };
-    }
+  processedActorIds: readonly RuntimeActorId[],
+  input: RuntimePlayerCombatAdvanceInput
+): RuntimePlayerCombatActorState {
+  const actor = actors[actorId];
+  const ticked = tickGmaulQueue(actor.gmaul, tick);
+  const prepared = ticked.state === actor.gmaul ? actor : { ...actor, gmaul: ticked.state };
+  const recentAttack = actor.gmaulRecentAttack;
+  if (!ticked.autoAttackRequested || actor.targetId !== null || !recentAttack || tick - recentAttack.tick > 5) {
+    return prepared;
   }
-
-  return nextActors;
+  const target = actors[recentAttack.targetId];
+  const actorTile = input.preMovementTiles?.[actorId] ?? actor.tile;
+  const targetTile = processedActorIds.includes(target.id) ? target.tile : input.preMovementTiles?.[target.id] ?? target.tile;
+  if (isRuntimePlayerCombatActorDead(target, tick) ||
+    !canRuntimePlayerGraniteMaulAutoAttackLastTarget(actorTile, targetTile, input.tileScale)) {
+    return prepared;
+  }
+  return { ...prepared, targetId: target.id, lastTargetId: target.id, lastTargetTimeoutTicks: 5 };
 }
 
 function tickRuntimePlayerCombatSpecialRestore(
@@ -2680,11 +2610,11 @@ function tickRuntimePlayerCombatSpecialRestore(
 }
 
 function canRuntimePlayerGraniteMaulAutoAttackLastTarget(
-  attacker: RuntimePlayerCombatActorState,
-  target: RuntimePlayerCombatActorState,
+  attacker: RuntimeTile,
+  target: RuntimeTile,
   tileScale: number | undefined
 ): boolean {
-  const { attacker: attackerTile, defender: defenderTile } = runtimeTilePositionPair(attacker.tile, target.tile, tileScale);
+  const { attacker: attackerTile, defender: defenderTile } = runtimeTilePositionPair(attacker, target, tileScale);
   if ((attackerTile.plane ?? 0) !== (defenderTile.plane ?? 0)) {
     return false;
   }
@@ -2732,8 +2662,7 @@ function tryRuntimePlayerAttack(
   defenderAlreadyProcessedThisTick: boolean,
   tileScale: number | undefined,
   zurielsStaffCastCooldownTicks: 4 | 5,
-  crossbowRapidCooldownTicks: 4 | 5,
-  riskFight: boolean
+  crossbowRapidCooldownTicks: 4 | 5
 ): {
   readonly actors: Readonly<Record<RuntimeActorId, RuntimePlayerCombatActorState>>;
   readonly queuedHits: readonly RuntimePlayerQueuedHit[];
@@ -2762,6 +2691,7 @@ function tryRuntimePlayerAttack(
       seed,
       clientCycle,
       targetRouteMovementConsumed,
+      projectileLineOfSight,
       defenderAlreadyProcessedThisTick,
       tileScale
     );
@@ -2921,29 +2851,19 @@ function tryRuntimePlayerAttack(
   const projectileDurationCycles = projectile
     ? runtimePlayerCombatProjectileDurationCycles(projectile, distance)
     : undefined;
-  // OSRS Wiki, Hit delay: ordinary bows wait 1 tick at 1-2 tiles, 2 at
-  // 3-8, and 3 at 9-10. A target processed before the shooter adds a tick.
-  // Risk Fight uses that hit queue independently of the arrow's client packet;
-  // retain the established Java-derived projectile timing for NH/DMM.
-  const riskFightBow = riskFight && weaponId === "webweaver_bow" && profile.style === "ranged";
-  const hitDelayTicks = riskFightBow
-    ? 1 + Math.floor((distance + 3) / 6)
-    : runtimePlayerCombatHitDelayTicks(profile.style, distance, projectile);
-  const hitImpactDelayTicks = riskFightBow
-    ? hitDelayTicks + Number(defenderAlreadyProcessedThisTick)
-    : runtimePlayerCombatPidAdjustedHitsplatDelayTicks(
-        hitDelayTicks,
-        defenderAlreadyProcessedThisTick,
-        projectile !== undefined,
-        profile.style
-      );
-  const dueTick = tick + hitImpactDelayTicks;
-  const hitsplatTick = dueTick;
+  const hitDelayTicks = runtimePlayerCombatHitDelayTicks(
+    profile.style,
+    distance,
+    defenderAlreadyProcessedThisTick,
+    useWeaponSpecial ? specialAttack.id : undefined
+  );
+  const dueTick = tick + hitDelayTicks;
   const sourceId = spell?.id ?? weaponId;
   const defenderProtectionPrayer = runtimePlayerCombatEffectiveProtectionPrayerForAttack(defender, tick);
   const damage = runtimePlayerCombatFinalizedHitDamage(damageRoll.damage, hitStyle, defenderProtectionPrayer);
-  const freezeLandsOnCast = spell?.freezeDurationTicks !== undefined && damage > 0;
-  const nextDefenderLocks = freezeLandsOnCast
+  // BloodSpell.afterHit uses the damage rolled at cast time, even while the hit is in flight.
+  const bloodHeal = spell?.bloodHealFraction === undefined ? 0 : runtimePlayerCombatBloodSpellHeal(damage, attacker);
+  const nextDefenderLocks = spell?.freezeDurationTicks !== undefined && damageRoll.hitLanded
     ? applyFreeze(defender.locks, tick, spell.freezeDurationTicks, attackerId)
     : defender.locks;
   const nextDefender =
@@ -2976,9 +2896,7 @@ function tryRuntimePlayerAttack(
     spellId: spell?.id,
     autocast: spell ? spellIsAutocast : undefined,
     sequenceName,
-    // Public projectile observations must see the same PID-adjusted arrival as
-    // the damage queue. Webweaver rendering uses its separate client cycles.
-    hitDelayTicks: riskFightBow ? hitImpactDelayTicks : hitDelayTicks,
+    hitDelayTicks,
     maxDamage: damageRoll.maxDamage,
     hitChance: damageRoll.hitChance,
     expectedDamage,
@@ -3017,6 +2935,8 @@ function tryRuntimePlayerAttack(
       ...actors,
       [attackerId]: {
         ...attacker,
+        hitpoints: bloodHeal > 0 ? Math.min(attacker.maxHitpoints, attacker.hitpoints + bloodHeal) : attacker.hitpoints,
+        gmaulRecentAttack: { targetId: defenderId, tick },
         attackStyleSignalTick: tick,
         attackTimer: attack.attackTimer,
         queuedSpellId: queuedSpell ? null : attacker.queuedSpellId,
@@ -3044,7 +2964,7 @@ function tryRuntimePlayerAttack(
       {
         id: `${tick}-${attackerId}-${defenderId}-${sourceId}-hit`,
         dueTick,
-        hitsplatTick,
+        hitsplatTick: dueTick,
         attackerId,
         defenderId,
         style: hitStyle,
@@ -3059,13 +2979,6 @@ function tryRuntimePlayerAttack(
         maxDamage: damageRoll.maxDamage,
         hitChance: damageRoll.hitChance,
         ...(defenderProtectionPrayer ? { defenderProtectionPrayer } : {}),
-        ...(spell?.freezeDurationTicks !== undefined && !freezeLandsOnCast
-          ? { freezeDurationTicks: spell.freezeDurationTicks }
-          : {}),
-        bloodHealFraction: spell?.bloodHealFraction,
-        bloodHealMultiplier: spell?.bloodHealFraction
-          ? runtimePlayerCombatActorHasEquipmentItem(attacker, 22647) ? 1.5 : 1
-          : undefined,
         ...(activeBoltEffect ? { boltEffect: activeBoltEffect } : {}),
         // Source: Elder maul Pulverize drains 35% of the target's Defence level on a successful hit.
         ...(useWeaponSpecial && specialAttack.id === "elder_maul" ? { defenceDrainFraction: 0.35 } : {})
@@ -3158,19 +3071,8 @@ function buildRuntimePlayerCombatWebweaverSwarmResult(
   // keeps its own delay/duration profile; this is not one generic ranged due tick.
   const defenderProtectionPrayer = runtimePlayerCombatEffectiveProtectionPrayerForAttack(defender, tick);
   const distance = runtimePlayerCombatDistance(attacker.tile, defender.tile, tileScale);
-  // Hit.defend's stored-counter compensation differs by PID, but all ranged
-  // projectiles preserve the same absolute arrival tick for either process order.
-  void defenderAlreadyProcessedThisTick;
-  const projectileDelayTicks = webweaverSwarmProjectileProfiles.map((projectile) =>
-    Math.max(
-      1,
-      runtimePlayerCombatClientDelayTicks(
-        runtimePlayerCombatProjectileClientDelayCycles(projectile, distance),
-        projectile.clientCycleRate
-      )
-    )
-  );
-  const hitDelayTicks = Math.min(...projectileDelayTicks);
+  // WebweaverBow.handle sets the first hit to one tick and the remaining three to two.
+  const hitDelayTicks = 1 + Number(defenderAlreadyProcessedThisTick);
   const projectileDurationCycles = Math.max(
     ...webweaverSwarmProjectileProfiles.map((projectile) =>
       runtimePlayerCombatProjectileDurationCycles(projectile, distance)
@@ -3186,7 +3088,7 @@ function buildRuntimePlayerCombatWebweaverSwarmResult(
   const queuedHits: RuntimePlayerQueuedHit[] = [];
   for (let index = 0; index < 4; index += 1) {
     const projectile = webweaverSwarmProjectileProfiles[index];
-    const dueTick = tick + projectileDelayTicks[index];
+    const dueTick = tick + hitDelayTicks + Number(index > 0);
     const roll = rollRuntimePlayerDamage(attacker, defender, "ranged", nextSeed, specialAttack.accuracyMultiplier);
     nextSeed = roll.seed;
     attackHitChance += roll.hitChance;
@@ -3250,6 +3152,7 @@ function buildRuntimePlayerCombatWebweaverSwarmResult(
       [attackerId]: {
         ...attacker,
         attackStyleSignalTick: tick,
+        gmaulRecentAttack: { targetId: defenderId, tick },
         attackTimer: attack.attackTimer,
         specialActive: false,
         gmaul: {
@@ -3287,6 +3190,7 @@ function tryRuntimePlayerGmaulSpecial(
   seed: number,
   clientCycle: number | undefined,
   targetRouteMovementConsumed: boolean,
+  attackLineOfSight: boolean | undefined,
   defenderAlreadyProcessedThisTick: boolean,
   tileScale: number | undefined
 ): RuntimePlayerGmaulSpecialAttempt | null {
@@ -3330,7 +3234,7 @@ function tryRuntimePlayerGmaulSpecial(
     };
   }
 
-  if (!reach.canReach) {
+  if (!reach.canReach || attackLineOfSight === false) {
     return {
       handled: true,
       actors,
@@ -3393,7 +3297,7 @@ function tryRuntimePlayerGmaulSpecial(
   let expectedDamage = 0;
   let attackHitChance = 0;
   let attackMaxDamage = 0;
-  const hitImpactDelayTicks = runtimePlayerCombatPidAdjustedHitsplatDelayTicks(1, defenderAlreadyProcessedThisTick, false);
+  const hitImpactDelayTicks = Number(defenderAlreadyProcessedThisTick);
   for (let index = 0; index < consumed.event.count; index += 1) {
     const damageRoll = rollRuntimePlayerDamage(attacker, defender, "crush", randomSeed);
     const damage = runtimePlayerCombatFinalizedHitDamage(damageRoll.damage, "crush", defenderProtectionPrayer);
@@ -3439,6 +3343,7 @@ function tryRuntimePlayerGmaulSpecial(
         ...attackerWithSpecHistory,
         specialActive: false,
         gmaul: consumed.state,
+        gmaulRecentAttack: { targetId: defenderId, tick },
         actionSequenceName: "gmaul_special",
         actionStartedAtTick: tick,
         actionStartedAtClientCycle: clientCycle ?? tick * runtimePlayerCombatClientCyclesPerGameTick,
@@ -3461,7 +3366,7 @@ function tryRuntimePlayerGmaulSpecial(
         defenderTile: defender.tile,
         style: "crush",
         sequenceName: "gmaul_special",
-        hitDelayTicks: 1,
+        hitDelayTicks: hitImpactDelayTicks,
         maxDamage: attackMaxDamage,
         hitChance: consumed.event.count > 0 ? attackHitChance / consumed.event.count : 0,
         expectedDamage,
@@ -3516,29 +3421,26 @@ function applyRuntimePlayerQueuedHit(
   const defenderProtectionPrayer = hit.defenderProtectionPrayer;
   const damage = runtimePlayerCombatQueuedHitDamage(actors, hit, tick);
   const attacker = actors[hit.attackerId];
-  const bloodHeal = hit.bloodHealFraction && damage > 0
-    ? runtimePlayerCombatBloodSpellHeal(damage, hit.bloodHealMultiplier ?? 1)
-    : 0;
   const boltHeal =
-    hit.boltEffect?.healFraction && damage > 0
+    hit.boltEffect?.healFraction && damage > 0 && !isRuntimePlayerCombatActorDead(attacker, tick)
       ? Math.trunc(damage * hit.boltEffect.healFraction)
       : 0;
-  const attackerHitpointsAfterBloodHeal =
-    bloodHeal > 0 || boltHeal > 0
-      ? Math.min(attacker.maxHitpoints, attacker.hitpoints + bloodHeal + boltHeal)
+  const attackerHitpointsAfterBoltHeal =
+    boltHeal > 0
+      ? Math.min(attacker.maxHitpoints, attacker.hitpoints + boltHeal)
       : attacker.hitpoints;
-  const vengeanceDamage = defender.vengeanceActive && damage > 0
-    ? Math.min(attackerHitpointsAfterBloodHeal, Math.ceil(damage * 0.75))
+  const vengeanceTriggered = defender.vengeanceActive && defender.fixedLevels.defence >= 40 && damage > 0;
+  const vengeanceDamage = vengeanceTriggered
+    ? Math.min(attackerHitpointsAfterBoltHeal, Math.max(1, Math.floor(damage * 3 / 4)))
     : 0;
-  const attackerHitpointsAfterVengeance = Math.max(0, attackerHitpointsAfterBloodHeal - vengeanceDamage);
-  // Source: RingOfRecoil.check() reflects ceil(damage * 0.1) back at the attacker
-  // per hit taken while charges remain (40 total, then the ring shatters).
+  const attackerHitpointsAfterVengeance = Math.max(0, attackerHitpointsAfterBoltHeal - vengeanceDamage);
   const recoilCharges = Math.max(0, Math.trunc(defender.recoilCharges));
-  const recoilDamage =
+  const recoilSpent =
     damage > 0 && recoilCharges > 0 && runtimePlayerCombatActorHasEquipmentItem(defender, 2550)
-      ? Math.min(attackerHitpointsAfterVengeance, Math.ceil(damage * 0.1), recoilCharges)
+      ? Math.min(Math.floor(damage / 10) + 1, recoilCharges)
       : 0;
-  const recoilBroke = recoilDamage > 0 && recoilDamage === recoilCharges;
+  const recoilDamage = Math.min(attackerHitpointsAfterVengeance, recoilSpent);
+  const recoilBroke = recoilSpent > 0 && recoilSpent === recoilCharges;
   const { ring: _brokenRing, ...equipmentWithoutRing } = defender.equipment;
   const nextHitpoints = Math.max(0, defender.hitpoints - damage);
   const dead = nextHitpoints <= 0;
@@ -3571,7 +3473,7 @@ function applyRuntimePlayerQueuedHit(
       ? Math.max(0, resetDefender.prayerPoints - runtimePlayerCombatRedemptionPrayerDrain)
       : resetDefender.prayerPoints,
     activePrayers: redemptionProc ? [] : resetDefender.activePrayers,
-    vengeanceActive: damage > 0 ? false : resetDefender.vengeanceActive,
+    vengeanceActive: !vengeanceTriggered && resetDefender.vengeanceActive,
     // Source: Elder maul Pulverize drains 35% of the current Defence level on a successful hit.
     levels: hit.defenceDrainFraction !== undefined && damage > 0
       ? {
@@ -3579,7 +3481,7 @@ function applyRuntimePlayerQueuedHit(
           defence: Math.max(0, Math.trunc(resetDefender.levels.defence * (1 - hit.defenceDrainFraction)))
         }
       : resetDefender.levels,
-    recoilCharges: Math.max(0, recoilCharges - recoilDamage),
+    recoilCharges: recoilCharges - recoilSpent,
     hitsplatSlotCursor: (hitsplatSlotIndex + 1) % 4,
     lastHitsplatTick: tick
   };
@@ -3671,7 +3573,7 @@ function applyRuntimePlayerQueuedHit(
       rawDamage: vengeanceDamage,
       maxDamage: vengeanceDamage,
       hitChance: 1,
-      previousHitpoints: attackerHitpointsAfterBloodHeal,
+      previousHitpoints: attackerHitpointsAfterBoltHeal,
       nextHitpoints: attackerHitpointsAfterVengeance,
       maxHitpoints: attacker.maxHitpoints,
       slotIndex: attackerHitsplatSlotIndex
@@ -3733,9 +3635,12 @@ function applyRuntimePlayerQueuedHit(
   };
 }
 
-function runtimePlayerCombatBloodSpellHeal(damage: number, castingEquipmentMultiplier: number): number {
-  // BloodSpell.afterHit truncates damage / 4 before applying the casting weapon's bonus.
-  return Math.trunc(Math.trunc(damage / 4) * castingEquipmentMultiplier);
+function runtimePlayerCombatBloodSpellHeal(damage: number, caster: RuntimePlayerCombatActorState): number {
+  const virtusPieces = Object.values(caster.equipment).filter(
+    (item) => item !== undefined && [25404, 25407, 25410, 25413, 25416].includes(item.itemId)
+  ).length;
+  const heal = Math.trunc(damage * (25 + virtusPieces * 2) / 100);
+  return runtimePlayerCombatActorHasEquipmentItem(caster, 22647) ? Math.trunc(heal * 1.5) : heal;
 }
 
 function runtimePlayerCombatActorHasEquipmentItem(actor: RuntimePlayerCombatActorState, itemId: number): boolean {
@@ -4052,12 +3957,12 @@ function weaponProfileForRuntimeActor(
 function weaponProfileForRuntimeSpell(
   spell: RuntimePlayerCombatSpellDefinition,
   castingWeaponId: NhWeaponId,
-  zurielsStaffCastCooldownTicks: 4 | 5 = 4
+  zurielsStaffCastCooldownTicks: 4 | 5 = 5
 ): WeaponTimingProfile {
   return {
     id: spell.id,
     style: spell.style,
-    // Kronos defaults to four ticks; the trainer can opt both fighters into five.
+    // Ancient casts default to five ticks. DMM has an explicit four-tick option.
     // A weapon switch preserves the cast's shared timer; the next attack then
     // starts the newly equipped weapon's normal cycle.
     cooldownTicks: castingWeaponId === "zuriels_staff" ? zurielsStaffCastCooldownTicks : spell.cooldownTicks,
@@ -4405,49 +4310,27 @@ export function runtimePlayerCombatClientDelayTicks(delayCycles: number, cycleRa
 export function runtimePlayerCombatHitDelayTicks(
   style: CombatStyle,
   distance: number,
-  projectileOverride?: RuntimePlayerCombatProjectileProfile
+  defenderAlreadyProcessedThisTick: boolean,
+  specialAttack?: RuntimePlayerCombatSpecialAttackId
 ): number {
-  const projectile = projectileOverride ?? runtimeProjectileProfile(style);
-  if (!projectile) {
+  // Voidwaker uses Hit's default magical-melee dispatch without an explicit PvP override.
+  if (specialAttack === "voidwaker") {
     return 1;
   }
-  const delayTicks = runtimePlayerCombatClientDelayTicks(
-    runtimePlayerCombatProjectileClientDelayCycles(projectile, distance),
-    projectile.clientCycleRate
-  );
-  // Source: Projectile.BOLT/DRAGON_BOLT at point blank is 41 + 51 client cycles,
-  // and Hit.clientDelay(..., 16) floors that to two game ticks. Keep ranged
-  // projectiles from ever falling back into the one-tick melee hit path.
-  return style === "ranged" ? Math.max(2, delayTicks) : delayTicks;
-}
-
-function runtimePlayerCombatNormalHitsplatDelayTicks(
-  hitDelayTicks: number,
-  style?: CombatStyle,
-  hasProjectile = false
-): number {
-  const minimumDelayTicks = style === "ranged" && hasProjectile ? 2 : 1;
-  return Math.max(minimumDelayTicks, Math.trunc(hitDelayTicks));
-}
-
-function runtimePlayerCombatPidAdjustedHitsplatDelayTicks(
-  hitDelayTicks: number,
-  defenderAlreadyProcessedThisTick: boolean,
-  hasProjectile: boolean,
-  style?: CombatStyle
-): number {
-  const normalDelayTicks = runtimePlayerCombatNormalHitsplatDelayTicks(hitDelayTicks, style, hasProjectile);
-  // Projectile delays are elapsed game ticks. Java Hit.defend compensates for
-  // a target that has already processed; Hit.finish then decrements before the
-  // following impact. Our absolute dueTick must not subtract that tick again.
-  // This includes Ice Blitz's invisible, timing-only Projectile(56, 10).
-  if (defenderAlreadyProcessedThisTick) {
-    return normalDelayTicks;
+  // Hit.pvpDelay stores a server tick count. An already-processed defender's
+  // first pass is next tick. Projectile packets have their own client timing.
+  const pidDelay = Number(defenderAlreadyProcessedThisTick);
+  if (style === "magic") {
+    return 1 + Math.floor((1 + distance) / 3) + pidDelay;
   }
-  if (hasProjectile) {
-    return normalDelayTicks;
+  if (style === "ranged") {
+    if (specialAttack === "armadyl_crossbow" || specialAttack === "zaryte_crossbow") {
+      return 2 + pidDelay;
+    }
+    // The supported ordinary ranged weapons are bows and crossbows.
+    return 1 + Math.floor((3 + distance) / 6) + pidDelay;
   }
-  return Math.max(0, normalDelayTicks - 1);
+  return pidDelay;
 }
 
 export function runtimePlayerCombatHealthBarEndTick(eventTick: number): number {

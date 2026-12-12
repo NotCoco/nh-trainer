@@ -1620,6 +1620,8 @@ export function NhClientHud({
         />
         {chatboxHidden === true ? null : (
           <NhChatboxMessageLayer
+            clientFonts={clientFonts}
+            spriteAtlases={spriteAtlases}
             layout={chatboxLayout}
             messages={chatMessages ?? []}
           />
@@ -1945,7 +1947,7 @@ function NhMinimapSceneSpriteView({
           style={minimapSceneBackdropStyle(sprite, backdropColor)}
         />
       ) : null}
-      {sprite.cells.map((cell) => (
+      {!sprite.hasTrees && sprite.cells.map((cell) => (
         <span
           className="nhMinimapSceneCell"
           data-world-x={cell.worldX}
@@ -1956,7 +1958,7 @@ function NhMinimapSceneSpriteView({
           style={minimapSceneCellStyle(cell)}
         />
       ))}
-      {sprite.overlayPixels.map((pixel) => (
+      {!sprite.hasTrees && sprite.overlayPixels.map((pixel) => (
         <span
           className="nhMinimapSceneOverlayPixel"
           data-world-x={pixel.worldX}
@@ -1970,7 +1972,7 @@ function NhMinimapSceneSpriteView({
           style={minimapSceneOverlayPixelStyle(pixel)}
         />
       ))}
-      {sprite.segments.map((segment) => (
+      {!sprite.hasTrees && sprite.segments.map((segment) => (
         <span
           className="nhMinimapSceneSegment"
           data-object-id={segment.objectId}
@@ -1982,7 +1984,7 @@ function NhMinimapSceneSpriteView({
           style={minimapSceneSegmentStyle(segment)}
         />
       ))}
-      {sprite.mapSceneObjects.map((object) => {
+      {!sprite.hasTrees && sprite.mapSceneObjects.map((object) => {
         const mapSceneSprite = mapSceneAtlas ? findMinimapMapSceneSprite(mapSceneAtlas, object.mapSceneId) : undefined;
         return mapSceneAtlas && mapSceneSprite ? (
           <span
@@ -2164,9 +2166,13 @@ function chatboxBackgroundStyle(layout: NhMountedInterfaceLayout | null): CSSPro
 }
 
 function NhChatboxMessageLayer({
+  clientFonts,
+  spriteAtlases,
   layout,
   messages
 }: {
+  readonly clientFonts: NhClientFontStore;
+  readonly spriteAtlases: ReadonlyMap<RuntimeSpriteSheetId, NhHudAtlas>;
   readonly layout: NhMountedInterfaceLayout | null;
   readonly messages: readonly NhChatboxGameMessage[];
 }): JSX.Element | null {
@@ -2174,6 +2180,8 @@ function NhChatboxMessageLayer({
     return null;
   }
 
+  const font = nhClientFontDefinitionById(clientFonts, 495);
+  const atlas = font ? spriteAtlases.get(font.sheetId as RuntimeSpriteSheetId) : undefined;
   const visibleMessages = messages.slice(-6);
   return (
     <div
@@ -2184,7 +2192,20 @@ function NhChatboxMessageLayer({
     >
       {visibleMessages.map((message) => (
         <div className="nhChatboxGameMessage" key={message.id}>
-          {message.text}
+          {font && atlas ? (
+            <NhSourceGlyphText
+              atlas={atlas}
+              font={font}
+              color="#000000"
+              shadowColor={null}
+              text={message.text}
+              height={14}
+              width={layout.rect.width - 14}
+              lineHeight={14}
+              xTextAlignment={0}
+              yTextAlignment={1}
+            />
+          ) : message.text}
         </div>
       ))}
     </div>
@@ -2196,19 +2217,11 @@ function nhChatboxMessageLayerStyle(rect: NhRect): CSSProperties {
     left: rect.x + 7,
     top: rect.y + 7,
     width: Math.max(1, rect.width - 14),
-    height: Math.max(1, rect.height - 42)
+    height: Math.max(1, rect.height - 54)
   };
 }
 
-/**
- * Ground colour painted behind the exported arena tiles.
- *
- * The arena terrain export is bounded to the NH wilderness arena contract (26x27 tiles), which is
- * smaller than the tile span the minimap viewport covers, so the uncovered ring would otherwise
- * expose the viewport's black backdrop. The arena GLB export already resolves out-of-bounds tile
- * lookups by clamping to the arena edge; this keeps the surround reading as continuous ground on
- * the same basis. It is an approximation of terrain that was cropped out, not exported map data.
- */
+// Fill any unexported tiles at the north edge of the source region.
 function minimapSceneBackdropColor(sprite: NhMinimapSceneSprite): string | null {
   const counts = new Map<string, number>();
   let backdropColor: string | null = null;
@@ -2225,12 +2238,17 @@ function minimapSceneBackdropColor(sprite: NhMinimapSceneSprite): string | null 
 }
 
 function minimapSceneBackdropStyle(sprite: NhMinimapSceneSprite, color: string): CSSProperties {
+  // The 104-tile region starts at (3048, 3448). Its raster already includes
+  // static objects. Repaint just the arena cells when the player removes trees.
+  const x = (3100 - sprite.originWorldTile.x) * sprite.pixelsPerTile;
+  const y = (sprite.originWorldTile.y - 3500) * sprite.pixelsPerTile;
   return {
     left: 0,
     top: 0,
     width: sprite.width,
     height: sprite.height,
-    background: color
+    background: `${color} url(render/maps/edgeville-minimap.png) ${x}px ${y}px / 512px 512px no-repeat`,
+    imageRendering: "auto"
   };
 }
 
@@ -8819,7 +8837,7 @@ function equipmentItemSpriteStyle(
   slot: NhEquipmentSlotLayout
 ): CSSProperties {
   return {
-    ...spriteStyle(atlas, sprite),
+    ...itemSpriteStyle(atlas, sprite),
     left: slot.rect.x + Math.trunc((slot.rect.width - sprite.width) / 2),
     top: slot.rect.y + Math.trunc((slot.rect.height - sprite.height) / 2),
     zIndex: 3
@@ -9009,12 +9027,27 @@ function spriteStyle(atlas: NhHudAtlas, sprite: NhHudSprite): CSSProperties {
   };
 }
 
+// The same 36x32 item slots, projected by the client at 2x and packed 16
+// per row. Quantity-specific stack art still lives in the original sheet.
+function itemSpriteStyle(atlas: NhHudAtlas, sprite: NhHudSprite): CSSProperties {
+  const base = spriteStyle(atlas, sprite);
+  if (sprite.quantityVariant || atlas.metadata.id !== "item_sprites") return base;
+  const slot = sprite.x / sprite.width;
+  return {
+    ...base,
+    backgroundImage: "url(render/sprites/item_sprites_2x.png)",
+    backgroundPosition: `${-(slot % 16) * sprite.width}px ${-Math.floor(slot / 16) * sprite.height}px`,
+    backgroundSize: "576px 512px",
+    imageRendering: "auto"
+  };
+}
+
 function inventoryItemSpriteStyle(
   atlas: NhHudAtlas,
   sprite: NhHudSprite,
   dragOffset: { readonly x: number; readonly y: number } | null
 ): CSSProperties {
-  const base = spriteStyle(atlas, sprite);
+  const base = itemSpriteStyle(atlas, sprite);
   if (!dragOffset) {
     return base;
   }

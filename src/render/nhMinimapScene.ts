@@ -111,6 +111,7 @@ export interface NhMinimapSceneSprite {
   readonly width: number;
   readonly height: number;
   readonly colorMode: "client-palette";
+  readonly hasTrees: boolean;
   readonly sourceSceneSizeTiles: number;
   readonly sourceInsetPixels: number;
   readonly pixelsPerTile: number;
@@ -148,7 +149,7 @@ const pixelsPerTile = 4;
 const originSceneTile = { x: sourceSceneSizeTiles / 2, y: sourceSceneSizeTiles / 2 };
 const minimapWallColor = "#eeeeee";
 const minimapInteractableWallColor = "#ee0000";
-const minimapColorPalette = buildColorPalette(0.9, 0, 512);
+const minimapColorPalette = buildColorPalette(0.7, 0, 512);
 const tileShape2D: readonly (readonly number[])[] = [
   [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -221,6 +222,7 @@ export function buildNhMinimapSceneSprite(
     width: sourceSpriteSize,
     height: sourceSpriteSize,
     colorMode: "client-palette",
+    hasTrees: objects.some((object) => object.name === "Tree"),
     sourceSceneSizeTiles,
     sourceInsetPixels,
     pixelsPerTile,

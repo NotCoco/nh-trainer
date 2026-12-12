@@ -30,7 +30,7 @@ body {
   min-width: 0;
   margin: 0;
   padding: 0;
-  overflow-x: hidden;
+  overflow-x: auto;
   overflow-y: auto;
   background:
     linear-gradient(180deg, #1a1711 0%, #11100d 50%, #090907 100%);
@@ -39,9 +39,8 @@ body {
 .nhSiteBackdrop {
   position: absolute;
   inset: 0;
-  z-index: 0;
   overflow: hidden;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .nhSiteBackdrop::before {
@@ -61,8 +60,9 @@ body {
   right: clamp(24px, 4vw, 64px);
   top: 24px;
   display: grid;
-  grid-template-columns: max-content minmax(340px, 580px) minmax(230px, 310px);
+  grid-template-columns: max-content minmax(0, 560px);
   gap: 5px 28px;
+  padding-right: min(25vw, 324px);
   align-items: start;
   color: #eee2c9;
 }
@@ -142,6 +142,7 @@ body {
   font-weight: 700;
   text-decoration: none;
   text-underline-offset: 3px;
+  pointer-events: auto;
 }
 
 .nhSiteSourceLine a:hover,
@@ -150,55 +151,28 @@ body {
   text-decoration: underline;
 }
 
-.nhSiteIntroDetails {
-  display: grid;
-  grid-column: 2;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 13px;
-  width: min(620px, 100%);
-  border-top: 1px solid rgb(171 129 62 / 0.32);
-  margin-top: 0;
-  padding-top: 6px;
-  color: #b9ad95;
-}
-
-.nhSiteIntroDetails div {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-  align-content: start;
-}
-
-.nhSiteIntroDetails span {
-  color: #7e7667;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.nhSiteIntroDetails strong {
-  color: #dfbd72;
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 1.28;
-}
-
 .nhSiteUpdates {
   position: absolute;
-  top: 8px;
+  top: 4px;
   right: 0;
   display: grid;
-  width: min(430px, 34vw);
+  width: min(300px, 23vw);
   margin-top: 0;
   color: #a99c84;
   font-size: 12px;
   line-height: 1.4;
+  pointer-events: auto;
 }
 
 .nhSiteUpdatesDropdown {
   min-width: 0;
   padding: 0 0 0 14px;
   border-left: 1px solid rgb(171 129 62 / 0.24);
+}
+
+.nhSiteUpdates:has(details[open]),
+.nhSiteMoreInfo[open] {
+  z-index: 2;
 }
 
 .nhSiteUpdatesDropdown summary {
@@ -240,7 +214,9 @@ body {
   gap: 12px;
   max-height: min(330px, 48vh);
   margin-top: 8px;
-  padding-right: 10px;
+  padding: 10px;
+  background: #18150f;
+  border: 1px solid #564628;
   overflow-y: auto;
   scrollbar-color: rgb(171 129 62 / 0.42) rgb(0 0 0 / 0.18);
   scrollbar-width: thin;
@@ -277,16 +253,10 @@ body {
   color: #8e7442;
 }
 
-@media (max-width: 1199px) and (min-width: 901px) {
-  .nhSiteUpdates {
-    width: min(330px, 100%);
-  }
-}
-
 .nhSiteMoreInfo {
   position: absolute;
   left: 0;
-  top: 92px;
+  top: 66px;
   width: 212px;
   margin: 0;
   padding-top: 10px;
@@ -324,6 +294,8 @@ body {
 
 .nhSiteMoreInfo[open] {
   width: 236px;
+  padding: 10px;
+  background: #18150f;
   border-color: rgb(171 129 62 / 0.28);
 }
 
@@ -336,14 +308,12 @@ body {
   line-height: 1.45;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1199px) {
   .nhSiteIntro {
-    top: 22px;
+    top: 18px;
     left: 22px;
     right: 22px;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
-    align-items: start;
+    gap: 5px 18px;
   }
 
   .nhSiteWordmark {
@@ -361,42 +331,37 @@ body {
     font-size: 36px;
   }
 
-  .nhSiteIntroDetails {
-    grid-column: 1;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-    justify-self: stretch;
+  .nhSiteIntroStatement {
+    font-size: 13px;
   }
 
-  .nhSiteUpdates {
-    position: static;
-    grid-column: 1;
-    grid-row: auto;
-    width: auto;
-    margin-top: 0;
-  }
-
-  .nhSiteUpdatesDropdown {
-    padding: 9px 0 0;
-    border-top: 1px solid rgb(171 129 62 / 0.18);
-    border-left: 0;
+  .nhSiteUpdatesDropdown summary {
+    flex-direction: column;
+    gap: 2px;
   }
 
   .nhSiteUpdateHistory {
     max-height: 220px;
   }
+}
+
+@media (max-width: 799px) {
+  .nhSiteIntro {
+    padding-right: 0;
+  }
+
+  .nhSiteUpdates {
+    display: none;
+  }
+}
+
+@media (max-width: 620px) {
+  .nhSiteIntroStatement {
+    display: none;
+  }
 
   .nhSiteSourceLine {
-    grid-column: 1;
-  }
-
-  .nhSiteMoreInfo {
-    position: static;
-    width: auto;
-  }
-
-  .nhSiteNotice {
-    grid-column: 1;
+    grid-column: 1 / -1;
   }
 }
 
@@ -419,7 +384,6 @@ body {
     font-size: 13px;
   }
 
-  .nhSiteIntroDetails,
   .nhSiteUpdates,
   .nhSiteMoreInfo,
   .nhSiteNotice,
@@ -443,7 +407,6 @@ body {
   display: block;
   position: relative;
   height: 100vh;
-  overflow: hidden;
   pointer-events: none;
 }
 
@@ -2031,8 +1994,6 @@ h3 {
   z-index: 1;
   display: flex;
   flex-direction: column;
-  min-width: 420px;
-  min-height: 300px;
   max-width: 100vw;
   max-height: 100vh;
   overflow: hidden;
@@ -2068,6 +2029,33 @@ h3 {
 .browserClientWindowContent > .runeliteClientShell {
   position: absolute;
   inset: 0;
+}
+
+.bridReturn {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: #f2d287;
+  font: inherit;
+  cursor: pointer;
+}
+
+.bridReturn:hover {
+  color: #fff;
+}
+
+.bridClient,
+.bridLoading {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.bridLoading {
+  display: grid;
+  place-items: center;
+  color: #f2d287;
 }
 
 .runeliteToolbarButton {
@@ -2567,6 +2555,9 @@ h3 {
 
 .nhChatboxMessageLayer {
   position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
   z-index: 7;
   box-sizing: border-box;
   overflow: hidden;
@@ -2578,6 +2569,8 @@ h3 {
 }
 
 .nhChatboxGameMessage {
+  position: relative;
+  flex: 0 0 14px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3535,7 +3528,7 @@ h3 {
   font: 700 12px Arial, sans-serif;
   line-height: 15px;
   white-space: nowrap;
-  text-shadow: 1px 1px 0 #000000;
+  filter: drop-shadow(1px 1px 0 #000000);
 }
 
 .runeliteFreezeTimerOverlay {

@@ -22,6 +22,12 @@ const HEAD_ICON_DRAW_X = -12;
 const HEALTH_BAR_GAP_Y = 2;
 const HITSPLAT_TOP_Y = -12;
 
+export function nhOverheadTextOffset(events: readonly RuntimeRenderEvent[]): number {
+  const skull = events.some((event) => event.spriteSheetId === "pk_skull");
+  const prayer = events.some((event) => event.spriteSheetId === "prayer_overheads");
+  return OVERHEAD_BASE_STACK_Y + HEAD_ICON_STACK_STEP_Y * (Number(skull) + Number(prayer));
+}
+
 export function nhOverlaySortValue(event: RuntimeRenderEvent): number {
   if (event.clientOrder !== undefined) {
     return event.clientOrder;

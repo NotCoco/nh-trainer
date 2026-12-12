@@ -27,7 +27,7 @@ export function updateLastAttack(
   weaponCooldownTicks: number
 ): AttackTimerState {
   return {
-    ...state,
+    ...consumeExpiredAttackDelay(state, currentTick).state,
     lastAttackTick: currentTick,
     weaponCooldownTicks: Math.max(0, Math.trunc(weaponCooldownTicks))
   };
@@ -78,16 +78,10 @@ export function canAttack(state: AttackTimerState, currentTick: number): boolean
   return !getAttackDelayStatus(state, currentTick).delayed;
 }
 
-export function applyFoodAttackDelay(state: AttackTimerState): AttackTimerState {
-  return delayAttack(state, 3);
-}
-
-export function applyKarambwanAttackDelay(state: AttackTimerState, eatDelayActive: boolean): AttackTimerState {
-  return delayAttack(state, eatDelayActive ? 1 : 2);
-}
-
-export function applyHalibutAttackDelay(state: AttackTimerState): AttackTimerState {
-  return delayAttack(state, 2);
+export function applyFoodAttackDelay(state: AttackTimerState, currentTick: number, ticks = 3): AttackTimerState {
+  // Combat.delayAttackForFood extends a recovering weapon and clears expired delay.
+  const recovery = consumeExpiredAttackDelay(state, currentTick);
+  return recovery.delayed ? delayAttack(state, ticks) : recovery.state;
 }
 
 export function applyPotionAttackDelay(state: AttackTimerState): AttackTimerState {

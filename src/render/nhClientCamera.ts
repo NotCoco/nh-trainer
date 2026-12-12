@@ -54,14 +54,13 @@ export const NH_CAMERA_ZOOM_PLUGIN_OUTER_LIMIT = 64;
 export const NH_CAMERA_OUTER_ZOOM_LIMIT =
   NH_CAMERA_SOURCE_OUTER_ZOOM_LIMIT - NH_CAMERA_ZOOM_PLUGIN_OUTER_LIMIT;
 export const NH_CAMERA_INNER_ZOOM_LIMIT = 896;
-export const NH_CAMERA_SCROLL_WHEEL_INCREMENT = 25;
-export const NH_CAMERA_DEFAULT_FOV_ZOOM_HEIGHT = 512;
-export const NH_CAMERA_DEFAULT_FOV_ZOOM_WIDTH = 512;
-export const NH_CAMERA_DEFAULT_ZOOM_HEIGHT = NH_CAMERA_DEFAULT_FOV_ZOOM_HEIGHT;
-export const NH_CAMERA_DEFAULT_ZOOM_WIDTH = NH_CAMERA_DEFAULT_FOV_ZOOM_WIDTH;
-// Source: ScrollWheelZoomHandler.rs2asm seeds viewport_getfov with 512/512
-// before script 42 applies viewport_setfov. This is the scroll/FOV state, not
-// Client.zoomHeight/zoomWidth for NPCDefinition.method4403 camera distance.
+export const NH_CAMERA_SCROLL_WHEEL_INCREMENT = 50;
+export const NH_CAMERA_DEFAULT_FOV_ZOOM_HEIGHT = 256;
+export const NH_CAMERA_DEFAULT_FOV_ZOOM_WIDTH = 173;
+// Start the duel two wheel steps closer than the bank, keeping the same
+// difference between Brid Lab's two projection values.
+export const NH_CAMERA_DEFAULT_ZOOM_HEIGHT = NH_CAMERA_DEFAULT_FOV_ZOOM_HEIGHT + 2 * NH_CAMERA_SCROLL_WHEEL_INCREMENT;
+export const NH_CAMERA_DEFAULT_ZOOM_WIDTH = NH_CAMERA_DEFAULT_FOV_ZOOM_WIDTH + 2 * NH_CAMERA_SCROLL_WHEEL_INCREMENT;
 export const NH_CAMERA_DEFAULT_ZOOM: NhCameraZoom = {
   zoomHeight: NH_CAMERA_DEFAULT_ZOOM_HEIGHT,
   zoomWidth: NH_CAMERA_DEFAULT_ZOOM_WIDTH
@@ -78,12 +77,13 @@ export const NH_CAMERA_DEFAULT_DISTANCE_ZOOM: NhCameraZoom = {
 export const NH_CLIENT_TILE_UNITS = 128;
 export const NH_SCENE_TILE_UNITS = 0.5;
 export const NH_CLIENT_TO_SCENE_UNITS = NH_SCENE_TILE_UNITS / NH_CLIENT_TILE_UNITS;
-export const NH_CAMERA_DEFAULT_FOLLOW_HEIGHT_UNITS = 75;
+export const NH_CAMERA_DEFAULT_FOLLOW_HEIGHT_UNITS = 50;
 export const NH_CAMERA_FOCUS_RESET_DISTANCE_UNITS = 500;
 export const NH_CAMERA_FOCUS_RESET_DISTANCE_SCENE_UNITS =
   NH_CAMERA_FOCUS_RESET_DISTANCE_UNITS * NH_CLIENT_TO_SCENE_UNITS;
 export const NH_RUNTIME_CAMERA_PRESETS = {
-  isometric: { yaw: 256, pitch: NH_CAMERA_DEFAULT_PITCH_UNITS },
+  // The opponent spawns east. Look across the lane from its west side.
+  isometric: { yaw: 1792, pitch: 208 },
   north: { yaw: NH_CAMERA_DEFAULT_YAW_UNITS, pitch: NH_CAMERA_DEFAULT_PITCH_UNITS },
   south: { yaw: 1024, pitch: NH_CAMERA_DEFAULT_PITCH_UNITS },
   top: { yaw: 256, pitch: NH_CAMERA_MAX_PITCH }
