@@ -9,6 +9,7 @@ export function readRuntimeViewerSource() {
     "runtimeSetupPresets.ts",
     "runtimePreferences.ts",
     "runtimeMovement.ts",
-    "runtimeCombatState.ts"
+    "runtimeCombatState.ts",
+    "runeliteFightTracker.ts"
   ].map((file) => readFileSync(fileURLToPath(new URL(`../../src/ui/${file}`, import.meta.url)), "utf8")).join("\n");
 }

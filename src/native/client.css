@@ -1,0 +1,112 @@
+/* The game's own window: a 765 by 503 picture that grows with the page and never shrinks below that. */
+.nativeClient {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: safe center;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 765px;
+  min-height: 503px;
+  overflow: clip;
+  background: #000;
+  container-type: size;
+}
+
+.nativeScreen {
+  position: relative;
+  width: max(765px, min(100cqw, calc(100cqh * 765 / 503)));
+  aspect-ratio: 765 / 503;
+}
+
+.nativeScreen[data-scale="native"] {
+  width: 765px;
+}
+
+.nativeScreen canvas {
+  position: absolute;
+  display: block;
+  touch-action: none;
+}
+
+.nativeScreen .nativeHud,
+.nativeScreen .nativeHudSmooth {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.nativeScreen .nativeHud:focus {
+  outline: none;
+}
+
+.nativeScreen .nativeHud.isSmoothed {
+  opacity: 0;
+}
+
+.nativeScreen .nativeHudSmooth {
+  pointer-events: none;
+}
+
+.nativeScreen .nativeHudSmooth[hidden] {
+  display: none;
+}
+
+#setup-search {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid #917555;
+  padding: 0 0.7%;
+  background: #251c13;
+  color: #f5d8ab;
+  font: inherit;
+  outline: none;
+}
+
+#setup-search:focus {
+  border-color: #e9b46e;
+}
+
+#setup-search::placeholder {
+  color: #c5ad8d;
+  opacity: 1;
+}
+
+.nativeLoading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  background: #000;
+  color: #fff;
+  font: bold 13px Helvetica, Arial, sans-serif;
+}
+
+.nativeLoading button {
+  width: 304px;
+  height: 34px;
+  border: 1px solid rgb(140 17 17);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.nativeLoading button:hover,
+.nativeLoading button:focus-visible {
+  background: rgb(140 17 17);
+}
+
+.nativeLoadingBar {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 304px;
+  height: 34px;
+  border: 1px solid rgb(140 17 17);
+  padding: 1px;
+  background: linear-gradient(rgb(140 17 17) 0 0) left / 0 100% no-repeat content-box;
+}

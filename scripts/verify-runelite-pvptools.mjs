@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { readRuntimeViewerSource } from "./lib/runtime-viewer-source.mjs";
+
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function read(relativePath) {
@@ -23,7 +25,7 @@ const panelSource = readNhClient("runelite-client/src/main/java/net/runelite/cli
 const configSource = readNhClient("runelite-client/src/main/java/net/runelite/client/plugins/pvptools/PvpToolsConfig.java");
 const overlaySource = readNhClient("runelite-client/src/main/java/net/runelite/client/plugins/pvptools/PlayerCountOverlay.java");
 const shellSource = read("src/ui/RuneliteClientShell.tsx");
-const runtimeSource = read("src/ui/RuntimeSceneViewer.tsx");
+const runtimeSource = readRuntimeViewerSource();
 const cssSource = read("src/ui/styles.css");
 
 for (const sourceAnchor of [

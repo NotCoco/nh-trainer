@@ -17,6 +17,8 @@ import {
   type RunelitePvpFightHistoryEntrySnapshot
 } from "./RuneliteClientShell";
 import {
+  RUNTIME_ARMADYL_GODSWORD_ITEM_ID,
+  RUNTIME_DMM_GRANITE_MAUL_ITEM_ID,
   RUNTIME_NH_STAKE_ALLOWED_SETUP_ITEM_IDS,
   RUNTIME_TRAINER_SETUP_PRESETS,
   type RuntimeTrainerSetupId,
@@ -310,7 +312,10 @@ export function temporarySavedSetupId(snapshot: TemporarySavedSetupSnapshot): Ru
   const presets = Object.values(RUNTIME_TRAINER_SETUP_PRESETS);
   const presetItems = (setup: RuntimeTrainerSetupPreset): number[] => [
     ...setup.inventorySlots.flatMap((slot) => slot ? [slot.itemId] : []),
-    ...setup.equipmentEntries.map(([, itemId]) => itemId)
+    ...setup.equipmentEntries.map(([, itemId]) => itemId),
+    // DMM's granite maul/AGS options (the ornate maul is on by default) are DMM kit
+    // items too, so they must not count as evidence for the other kits that carry them.
+    ...(setup.id === "dmm" ? [RUNTIME_DMM_GRANITE_MAUL_ITEM_ID, RUNTIME_ARMADYL_GODSWORD_ITEM_ID] : [])
   ];
   const matches = presets.filter((setup) => {
     const otherItems = new Set(presets.filter((other) => other.id !== setup.id).flatMap(presetItems));

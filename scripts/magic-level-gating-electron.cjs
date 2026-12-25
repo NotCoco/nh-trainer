@@ -158,7 +158,7 @@ app.whenReady().then(async () => {
 
   try {
     assertSourceGuards();
-    await window.loadFile(path.join(projectRoot, "dist", "index.html"));
+    await window.loadFile(path.join(projectRoot, "dist", "classic.html"));
     await waitFor(
       window,
       `Boolean(document.querySelector('.runtimeViewport') && document.querySelector('.nhInventorySlot[data-inventory-item-id="6685"]'))`,

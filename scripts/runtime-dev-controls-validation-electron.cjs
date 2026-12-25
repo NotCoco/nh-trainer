@@ -347,7 +347,7 @@ app.whenReady().then(async () => {
     const MANTA_RAY = 391;
     const GRANITE_MAUL = 4153;
     const ARMADYL_GODSWORD = 11802;
-    const runtimeReadyMessage = await window.loadFile(path.join(projectRoot, "dist", "index.html")).then(() => waitForReady(window));
+    const runtimeReadyMessage = await window.loadFile(path.join(projectRoot, "dist", "classic.html")).then(() => waitForReady(window));
     const defaultInventoryState = await readState(window);
     assert(defaultInventoryState.setupSelectorVisible, `setup selector should be visible on startup: ${JSON.stringify(defaultInventoryState)}`);
     assert(defaultInventoryState.setupSelectorOptions === "nh-stake,dmm", `startup setup selector should expose NH stake and DMM: ${JSON.stringify(defaultInventoryState)}`);

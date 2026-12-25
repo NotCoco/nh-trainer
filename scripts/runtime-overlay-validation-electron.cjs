@@ -525,7 +525,7 @@ app.whenReady().then(async () => {
   });
 
   try {
-    const runtimeReadyMessage = await window.loadFile(path.join(projectRoot, "dist", "index.html")).then(async () => {
+    const runtimeReadyMessage = await window.loadFile(path.join(projectRoot, "dist", "classic.html")).then(async () => {
       await window.webContents.executeJavaScript(`(() => { window.__NH_TRAINER_ENABLE_RUNTIME_OVERLAY_DEBUG = true; window.__NH_TRAINER_ENABLE_RUNTIME_MOTION_DEBUG = true; })()`);
       return waitForReady(window);
     });

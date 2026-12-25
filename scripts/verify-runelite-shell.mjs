@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { readRuntimeViewerSource } from "./lib/runtime-viewer-source.mjs";
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function readText(relativePath) {
@@ -9,7 +11,7 @@ function readText(relativePath) {
 }
 
 const shellSource = readText("src/ui/RuneliteClientShell.tsx");
-const runtimeSource = readText("src/ui/RuntimeSceneViewer.tsx");
+const runtimeSource = readRuntimeViewerSource();
 const hudSource = readText("src/ui/NhClientHud.tsx");
 const gpuSource = readText("src/ui/runeliteGpu.ts");
 const entityHiderSource = readText("src/ui/runeliteEntityHider.ts");

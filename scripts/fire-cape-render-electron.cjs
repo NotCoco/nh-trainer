@@ -164,7 +164,7 @@ app.whenReady().then(async () => {
 
   try {
     await fs.mkdir(screenshotDir, { recursive: true });
-    await window.loadFile(path.join(projectRoot, "dist", "index.html"));
+    await window.loadFile(path.join(projectRoot, "dist", "classic.html"));
     const runtimeReadyMessage = await waitForReady(window);
     await selectRuntimeReplay(window, "generated-nh-inventory-switch-v1");
     const views = [];

@@ -181,7 +181,7 @@ app.whenReady().then(async () => {
   });
 
   try {
-    await window.loadFile(path.join(projectRoot, "dist", "index.html"));
+    await window.loadFile(path.join(projectRoot, "dist", "classic.html"));
     const hasGlbArtifactViewer = await window.webContents.executeJavaScript(`
       Boolean(document.querySelector('section[aria-labelledby="glb-artifact-viewer"]'))
     `);

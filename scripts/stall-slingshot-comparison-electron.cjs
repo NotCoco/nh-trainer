@@ -655,7 +655,7 @@ async function runScenario(label, withGear) {
     }
   });
   try {
-    await window.loadFile(path.join(projectRoot, "dist", "index.html"));
+    await window.loadFile(path.join(projectRoot, "dist", "classic.html"));
     await waitForReady(window);
     await enableInternalRuntimeCommands(window);
     await dispatchRuntimeEvent(window, "nh-runtime-camera", { camera: "isometric" });

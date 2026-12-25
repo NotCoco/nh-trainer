@@ -1,11 +1,11 @@
 # NH Trainer
 
-Browser-based NH practice with a trained AI opponent.
+Browser-based NH practice with trained AI opponents.
 
 Live site: [nh-train.com](https://nh-train.com)
 
 <p align="center">
-  <img src="docs/nh-trainer-demo.gif" alt="NH Trainer gameplay demo" width="720">
+  <img src="docs/nh-trainer-demo.gif" alt="NH Trainer gameplay demo" width="765">
 </p>
 
 NH Trainer is a free, unofficial fan/practice project. It is not a real game
@@ -18,13 +18,20 @@ with Jagex.
 
 ## What It Is
 
-NH Trainer gives players a private practice partner for NH fights. The opponent is a trained policy, not a scripted rotation: it reacts to the fight state and chooses gear, prayers, movement, supplies, attacks, and special attacks through the same game loop the player uses.
+NH Trainer gives players a private practice partner for four fights:
+
+| Fight | Opponent |
+| --- | --- |
+| NH stake, DMM, Risk Fight | A trained policy, not a scripted rotation. It reacts to the fight state and chooses gear, prayers, movement, supplies, attacks, and special attacks through the same game loop the player uses. |
+| Brid Lab | A program, not AI. It follows written rules with some chance, and sees your gear and position one tick late. |
+
+All four run on one TypeScript client that draws the game from exported client data at your screen's own resolution.
 
 The project is still a work in progress. The goal is to make useful NH practice available in the browser while continuing to improve the bot, the fight flow, and the client feel.
 
 ## AI Opponent
 
-The public client exposes one opponent difficulty: Hard. The selected setup decides which neural model is used:
+This section is about NH stake, DMM and Risk Fight. The public client exposes one opponent difficulty: Hard. The selected fight decides which neural model is used:
 
 - NH stake Hard: `fixtures/ai/nh-neural-policy-hard.json`. The public browser build may serve large model fixtures through `part-*` chunks so no deployed asset exceeds Vercel's per-file limit. Read the fixture schema directly when exact input/action counts matter.
 - DMM Hard in the public browser build: `fixtures/ai/nh-neural-policy-dmm-current.json` — the v26 teacher165 "ranged multi-gear prayer" checkpoint (114 inputs, 86 actions, conditioned v10 schema with 16 prior-state lags), selected by the Elo league in August 2026. The previous deployed model remains at `fixtures/ai/nh-neural-policy-dmm-candidate.json` (with its `.chunk-*` parts) for local rollback comparisons. Treat playable artifacts as deployment targets, not automatically as current training predecessors, and read their schemas before reusing them.
@@ -111,13 +118,25 @@ The runtime is split by responsibility:
 
 | File | Responsibility |
 | --- | --- |
-| `src/ui/RuntimeSceneViewer.tsx` | React state, rendering, input, and fight-loop coordination |
+| `src/native/` | The shared client: world, HUD, input, sound and options. It knows a `Game` and a `ModeDefinition` (`mode.ts`), never a particular fight. |
+| `src/games/nh/` | NH stake, DMM and Risk Fight on that client: `game.ts` runs the ticks, `orders.ts` the player's clicks, `opponent.ts` and `models.ts` the neural networks, `plugins.ts` the RuneLite overlays |
+| `src/games/brid/` | Brid Lab: `combat.ts` is its fight, `opponent.ts` its rule-based opponent |
+| `src/games/walking.ts`, `belongings.ts` | Walking, chasing, equipment and rune pouches, the same in every fight |
+| `src/ui/App.tsx`, `Trainer.tsx`, `ClientWindow.tsx` | The page, the switch between the fights, and the window they run in |
+| `src/ui/RuneliteClientShell.tsx` | The RuneLite side panel and its settings |
 | `src/ui/runtimeSetupPresets.ts` | NH/DMM/Risk Fight starting gear, spellbooks, inventory, and supplies |
-| `src/ui/runtimePreferences.ts` | Browser storage keys, saved setups, and existing preference migrations |
-| `src/ui/runtimeMovement.ts` | Java-backed routing, client interpolation, turning, and animation timing |
-| `src/ui/runtimeCombatState.ts` | Pure combat-state and opponent-observation helpers |
+| `src/ui/runtimePreferences.ts` | Saved setups and fight history in browser storage |
+| `src/sim/` | The combat simulation, a set of pure functions |
 | `src/sim/nh/runtime-policy-opponent.ts` | Applying model actions to the combat simulation |
 | `src/bot/policy.ts` and `src/sim/nh/policy-contract.ts` | Schema validation, explicit decoder identity, and inference |
+
+The client's pictures, models, sounds and maps are in `src/native/client.bin` and
+`src/native/maps/`. `tools/client-export` says how they are exported and packed.
+
+`classic.html` opens the first TypeScript client (`src/ui/ClassicTrainer.tsx` and
+`RuntimeSceneViewer.tsx`). The site does not use it. It stays for the checks that
+compare it with the Java client, so `npm run build` includes it and
+`npm run build:web` does not.
 
 Each setup owns its spellbook: NH stake and DMM use Ancient; Risk Fight uses Lunar.
 Selecting a mode applies that spellbook even when restoring saved equipment. Saved
@@ -141,9 +160,9 @@ npm run verify:runtime-mode-boundaries
 The focused checks cover spellbooks, saved preferences, NH movement, model contracts,
 and DMM equipment preservation. They run only in Node and are never imported by the
 game. Existing Java source-parity checks use `scripts/lib/runtime-viewer-source.mjs`
-to read the extracted helpers; new behavior tests should call the helpers directly.
+to read the first client's helpers; new behavior tests should call the helpers directly.
 
-`src/ui/App.tsx` owns browser policy asset selection. Risk Fight's embedded candidate
+`src/games/nh/models.ts` owns browser policy asset selection. Risk Fight's embedded candidate
 is separate (`src/bot/riskfight-policy.ts`, `src/generated/webweaver-riskfight-candidate.json`);
 its experiment notes are in `fastsim/docs/RISKFIGHT-CANDIDATE.md`. Model rollback
 fixtures, generated training outputs, and local experimental branches are not proof

@@ -1,0 +1,450 @@
+/* The page around the game: header, backdrop, the window and the guide below it. */
+:root {
+  --site-header: 60px;
+  --site-gold: #f1c86c;
+  --site-link: #dfbd72;
+  --site-text: #e9e0cb;
+  --site-muted: #a99c84;
+  --site-line: rgb(171 129 62 / 0.28);
+  --site-serif: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, ui-serif, serif;
+  scroll-behavior: smooth;
+}
+
+#root {
+  position: relative;
+  min-height: 100vh;
+}
+
+/* The wilderness the fights are in, drawn by the game itself (dev/backdrop.ts). The sky darkens towards the header and
+   the ground into the page below. */
+#root::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, transparent 78%, #15130f),
+    linear-gradient(180deg, rgb(14 18 26 / 0.55), transparent 38%),
+    #15130f url("./backdrop.webp") center top / cover;
+}
+
+.siteHeader {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: var(--site-header);
+  padding: 0 clamp(16px, 2.6vw, 40px);
+  border-bottom: 1px solid var(--site-line);
+  background: rgb(15 13 9 / 0.82);
+  color: var(--site-text);
+}
+
+.siteWordmark {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0;
+  color: #f5ead0;
+  font: 650 28px / 1 var(--site-serif);
+  letter-spacing: 0;
+}
+
+.siteWordmarkMark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 36px;
+  border: 1px solid rgb(171 129 62 / 0.6);
+  background: linear-gradient(145deg, #42351d, #17130d);
+  box-shadow:
+    inset 1px 1px 0 rgb(255 231 166 / 0.16),
+    inset -1px -1px 0 rgb(0 0 0 / 0.78);
+  color: var(--site-gold);
+  font-size: 18px;
+}
+
+.siteTagline {
+  margin: 0;
+  color: var(--site-muted);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.siteLinks {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 1.8vw, 26px);
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.siteLinks a,
+.siteLinks button {
+  color: var(--site-link);
+  text-decoration: none;
+}
+
+.siteLinks a:hover,
+.siteLinks a:focus-visible,
+.siteLinks button:hover,
+.siteLinks button:focus-visible {
+  color: #fff0c5;
+}
+
+.siteLinks button {
+  padding: 7px 13px;
+  border: 1px solid rgb(171 129 62 / 0.55);
+  background: rgb(66 53 29 / 0.6);
+  font: inherit;
+  cursor: pointer;
+}
+
+.siteUpdates {
+  position: fixed;
+  inset: calc(var(--site-header) + 8px) clamp(16px, 2.6vw, 40px) auto auto;
+  width: min(430px, calc(100vw - 32px));
+  max-height: calc(100vh - var(--site-header) - 40px);
+  margin: 0;
+  padding: 4px 22px 20px;
+  overflow-y: auto;
+  border: 1px solid #564628;
+  background: #18150f;
+  box-shadow: 0 18px 44px rgb(0 0 0 / 0.6);
+  color: #cfc4ad;
+  font-size: 14px;
+  line-height: 1.5;
+  scrollbar-color: rgb(171 129 62 / 0.42) transparent;
+  scrollbar-width: thin;
+}
+
+@supports not selector(:popover-open) {
+  .siteUpdates {
+    display: none;
+  }
+}
+
+.siteUpdates h2 {
+  margin: 18px 0 8px;
+  color: var(--site-gold);
+  font-size: 14px;
+}
+
+.siteUpdates ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.siteUpdates li::marker {
+  color: #8e7442;
+}
+
+/* ---------------------------------------------------------------- the game's window */
+
+.siteStage {
+  position: relative;
+  height: max(570px, calc(100vh - var(--site-header)));
+}
+
+.clientWindow {
+  position: absolute;
+  z-index: 1;
+  width: max-content;
+  border: 1px solid #3a3225;
+  background: #000;
+  box-shadow:
+    0 0 0 1px #000,
+    0 20px 56px rgb(0 0 0 / 0.65);
+}
+
+.clientWindowTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 8px;
+  background: linear-gradient(#2e2a23, #1a1814);
+  color: #d8d0c0;
+  font: 12px "Segoe UI", Arial, sans-serif;
+  user-select: none;
+  touch-action: none;
+  cursor: move;
+}
+
+.clientWindowButton {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--site-link);
+  font: inherit;
+  cursor: pointer;
+}
+
+.clientWindowButton:hover,
+.clientWindowButton:focus-visible {
+  color: #fff0c5;
+}
+
+.clientWindow .nativeClient {
+  width: var(--game-width);
+  height: calc(var(--game-width) * 503 / 765);
+}
+
+/* "Snap to 765 × 503" in the game's options takes the window with it. */
+.clientWindow .nativeClient:has(> [data-scale="native"]) {
+  width: 765px;
+  height: 503px;
+}
+
+.clientWindow:has([data-scale="native"]) .clientWindowCorner {
+  display: none;
+}
+
+.clientWindow .runeliteClientShell {
+  width: max-content;
+  height: auto;
+}
+
+/* Its pages scroll inside the height the game gives them, and never take the site along. */
+.clientWindow .runeliteNavContainer {
+  contain: size;
+}
+
+.clientWindow .runelitePluginPanel {
+  overscroll-behavior: contain;
+}
+
+.clientWindowCorner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 90;
+  width: 14px;
+  height: 14px;
+  background: repeating-linear-gradient(135deg, transparent 0 2px, rgb(214 196 158 / 0.55) 2px 3px) 0 0 / 100% 100%;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  touch-action: none;
+  cursor: nwse-resize;
+}
+
+.opponentNote {
+  position: relative;
+  display: inline-flex;
+  cursor: default;
+}
+
+.opponentNote button {
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 1px solid #8e7442;
+  border-radius: 50%;
+  background: none;
+  color: var(--site-link);
+  font: italic 700 11px / 13px Georgia, serif;
+  cursor: help;
+}
+
+.opponentNote button:hover,
+.opponentNote button:focus-visible,
+.opponentNote[data-open="true"] button {
+  background: var(--site-link);
+  color: #1a1814;
+}
+
+.opponentNoteText {
+  position: absolute;
+  top: 21px;
+  left: -8px;
+  z-index: 100;
+  display: none;
+  width: 290px;
+  padding: 11px 13px;
+  border: 1px solid #564628;
+  background: #18150f;
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.6);
+  color: #cfc4ad;
+  line-height: 1.5;
+}
+
+.opponentNoteText strong {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--site-gold);
+}
+
+.opponentNote:hover .opponentNoteText,
+.opponentNote[data-open="true"] .opponentNoteText {
+  display: block;
+}
+
+/* ---------------------------------------------------------------- the guide below the game (index.html) */
+
+.siteLoading {
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  color: #f5ead0;
+  text-align: center;
+  text-shadow:
+    0 0 3px #000,
+    0 1px 10px #000;
+}
+
+.siteGuide,
+.siteFooter {
+  box-sizing: border-box;
+  width: min(1180px, calc(100% - 40px));
+  margin: 0 auto;
+  color: #d3c9b3;
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.siteGuide {
+  padding-top: 52px;
+}
+
+.siteGuide h2,
+.siteGuide h3 {
+  color: var(--site-gold);
+  font-family: var(--site-serif);
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.siteGuide h2 {
+  margin: 0 0 20px;
+  font-size: clamp(26px, 3vw, 34px);
+}
+
+.siteGuide a:not(.siteFight),
+.siteFooter a {
+  color: var(--site-link);
+  text-underline-offset: 4px;
+}
+
+.siteGuide a:not(.siteFight):hover,
+.siteFooter a:hover {
+  color: #fff0c5;
+}
+
+.siteFights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 18px;
+}
+
+.siteFight {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--site-line);
+  background: #1c1912;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s;
+}
+
+.siteFight:hover,
+.siteFight:focus-visible {
+  border-color: var(--site-gold);
+}
+
+.siteFight img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.siteFight h3 {
+  margin: 14px 17px 5px;
+  font-size: 22px;
+}
+
+.siteFight p {
+  margin: 0 17px 13px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.siteFight small {
+  margin: auto 17px 16px;
+  color: var(--site-muted);
+  font-size: 13px;
+}
+
+.siteGuideLead {
+  max-width: 760px;
+  margin: 0 0 26px;
+}
+
+.siteGuideGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: 18px;
+}
+
+.siteGuideGrid > section {
+  padding: 24px 28px 26px;
+  border: 1px solid var(--site-line);
+  background: #1c1912;
+}
+
+.siteGuideGrid h3 {
+  margin: 0 0 12px;
+  font-size: 21px;
+}
+
+.siteGuideGrid p {
+  margin: 0 0 14px;
+}
+
+.siteGuideGrid p:last-child {
+  margin-bottom: 0;
+}
+
+.siteGuideGrid ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 22px;
+}
+
+.siteGuideGrid li::marker {
+  color: var(--site-gold);
+}
+
+.siteFooter {
+  padding: 34px 0 48px;
+}
+
+.siteFooter nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 26px;
+}
+
+.siteFooter p {
+  max-width: 760px;
+  margin: 16px 0 0;
+  color: #8f8470;
+  font-size: 13px;
+}
+
+@media (max-width: 1180px) {
+  .siteTagline {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .siteLinks a[href="/blog/"],
+  .siteLinks a[href^="https:"] {
+    display: none;
+  }
+}

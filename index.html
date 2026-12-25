@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Practice OSRS NH PvP in your browser against a trained AI opponent. Free tribrid gear switching, prayer and movement practice with NH stake and DMM setups."
+      content="Practise OSRS NH PvP in your browser against trained AI opponents. Free tribrid gear switching, prayer and movement practice: NH stake, DMM, Risk Fight and Brid Lab."
     />
     <meta
       name="robots"
@@ -19,16 +19,16 @@
     <meta property="og:site_name" content="NH Trainer" />
     <meta property="og:url" content="https://nh-train.com/" />
     <meta property="og:title" content="NH Trainer | OSRS PvP Practice" />
-    <meta property="og:description" content="Practise gear switches, prayers and movement against a trained AI opponent. Free browser practice with NH stake and DMM setups." />
+    <meta property="og:description" content="Practise gear switches, prayers and movement against trained AI opponents. Free in your browser: NH stake, DMM, Risk Fight and Brid Lab." />
     <meta property="og:image" content="https://nh-train.com/nh-trainer-preview.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="NH Trainer browser client with NH stake and DMM practice setups" />
+    <meta property="og:image:alt" content="A fight in the NH Trainer browser client" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="NH Trainer | OSRS PvP Practice" />
-    <meta name="twitter:description" content="Free OSRS-style NH and tribrid PvP practice against a trained AI opponent, directly in your browser." />
+    <meta name="twitter:description" content="Free OSRS-style NH and tribrid PvP practice against trained AI opponents, directly in your browser." />
     <meta name="twitter:image" content="https://nh-train.com/nh-trainer-preview.png" />
-    <meta name="twitter:image:alt" content="NH Trainer browser client with NH stake and DMM practice setups" />
+    <meta name="twitter:image:alt" content="A fight in the NH Trainer browser client" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -46,7 +46,7 @@
             "@id": "https://nh-train.com/#app",
             "name": "NH Trainer",
             "url": "https://nh-train.com/",
-            "description": "Free browser-based OSRS-style NH and tribrid PvP practice against a trained AI opponent, with NH stake and DMM setups.",
+            "description": "Free browser-based OSRS-style NH and tribrid PvP practice against trained AI opponents: NH stake, DMM, Risk Fight and Brid Lab.",
             "applicationCategory": "GameApplication",
             "operatingSystem": "Any",
             "browserRequirements": "Requires JavaScript and WebGL.",
@@ -57,105 +57,114 @@
         ]
       }
     </script>
-    <style>
-      body { margin: 0; background: #15130f; }
-      .nhLoadingIntro, .nhPracticeInfo {
-        box-sizing: border-box;
-        color: #eadfc8;
-        font-family: Aptos, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
-        font-size: 16px;
-        line-height: 1.7;
-        width: min(1080px, calc(100% - 40px));
-        margin: 0 auto;
-      }
-      .nhLoadingIntro { min-height: 100vh; padding: 32px 0; }
-      .nhPracticeInfo { padding: 48px 0 56px; border-top: 1px solid #4a3d28; }
-      .nhPracticeInfo h2, .nhPracticeInfo h3 { color: #f1c86c; line-height: 1.3; }
-      .nhPracticeInfo h2 { margin: 8px 0 18px; font-size: clamp(25px, 4vw, 34px); }
-      .nhPracticeInfo h3 { margin: 0 0 12px; font-size: 20px; }
-      .nhPracticeInfo p { margin: 0 0 16px; }
-      .nhPracticeInfo a, .nhLoadingIntro a { color: #dfbd72; text-underline-offset: 4px; }
-      .nhPracticeInfo a:hover, .nhPracticeInfo a:focus-visible { color: #fff0c5; }
-      .nhPracticeInfoGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 48px; margin: 32px 0; }
-      .nhPracticeInfo ol { padding-left: 24px; margin: 0; }
-      .nhPracticeInfo li + li { margin-top: 12px; }
-      .nhPracticeInfo nav { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 24px 0; }
-      .nhPracticeNotice { color: #a99c84; font-size: 13px; }
-      @media (max-width: 640px) {
-        .nhPracticeInfoGrid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-      }
-    </style>
   </head>
   <body>
+    <!-- What shows until the trainer has loaded, with the page's own styles. -->
     <div id="root">
-      <header class="nhLoadingIntro">
-        <h1>NH Trainer</h1>
-        <p>Free OSRS-style NH PvP practice against a trained AI opponent, in your browser.</p>
-        <p>Loading the interactive trainer. <a href="#practice-guide">Read the practice guide</a> while it loads.</p>
-        <noscript><p>Enable JavaScript to play. You can still read the practice guide and training blog below.</p></noscript>
+      <header class="siteHeader">
+        <h1 class="siteWordmark" aria-label="NH Trainer">
+          <span class="siteWordmarkMark" aria-hidden="true">NH</span><span aria-hidden="true">Trainer</span>
+        </h1>
+        <p class="siteTagline">OSRS PvP practice in your browser. Free, with nothing to install.</p>
       </header>
+      <main class="siteStage siteLoading">
+        <p>Loading the trainer.</p>
+        <noscript><p>Turn on JavaScript to play. You can still read the guide below and the training blog.</p></noscript>
+      </main>
     </div>
-    <section class="nhPracticeInfo" id="practice-guide" aria-labelledby="practice-guide-title">
+    <section class="siteGuide" id="fights" aria-labelledby="fights-title">
+      <h2 id="fights-title">Four fights to practise</h2>
+      <div class="siteFights">
+        <a class="siteFight" href="#nh-stake">
+          <img src="/src/ui/fights/nh-stake.webp" width="760" height="475" loading="lazy" alt="Ice Barrage freezing the opponent in an NH stake" />
+          <h3>NH stake</h3>
+          <p>Ancient Magicks, crossbow and whip, with an AGS to finish.</p>
+          <small>Opponent: neural network</small>
+        </a>
+        <a class="siteFight" href="#dmm">
+          <img src="/src/ui/fights/dmm.webp" width="760" height="475" loading="lazy" alt="Both fighters in Deadman gear, side by side" />
+          <h3>DMM</h3>
+          <p>Deadman gear: Zuriel's staff, a Zaryte crossbow and Vesta's longsword.</p>
+          <small>Opponent: neural network</small>
+        </a>
+        <a class="siteFight" href="#risk-fight">
+          <img src="/src/ui/fights/risk-fight.webp" width="760" height="475" loading="lazy" alt="Both fighters casting Vengeance with Webweaver bows" />
+          <h3>Risk Fight</h3>
+          <p>Webweaver bow, mauls and Vengeance. No protection prayers.</p>
+          <small>Opponent: neural network</small>
+        </a>
+        <a class="siteFight" href="#brid-lab">
+          <img src="/src/ui/fights/brid-lab.webp" width="760" height="475" loading="lazy" alt="A tribrid fight outside Edgeville bank in Brid Lab" />
+          <h3>Brid Lab</h3>
+          <p>Choose what you both wear and fight outside Edgeville bank.</p>
+          <small>Opponent: a program, not AI</small>
+        </a>
+      </div>
+    </section>
+    <section class="siteGuide" id="practice-guide" aria-labelledby="practice-guide-title">
       <h2 id="practice-guide-title">Free OSRS NH and tribrid PvP practice</h2>
-      <p>
-        NH Trainer is a free, open-source browser practice client for Old School RuneScape-style
-        PvP. Fight a trained opponent or practise against the Brid Lab bot in Edgeville. Work on gear switches,
-        protection prayers, movement and supply timing without risking items or using a player account.
+      <p class="siteGuideLead">
+        NH Trainer is a free, open-source practice client for Old School RuneScape-style PvP. Work on gear switches,
+        protection prayers, movement and supplies without risking items or using a player account.
       </p>
-      <div class="nhPracticeInfoGrid">
+      <div class="siteGuideGrid">
         <section aria-labelledby="start-practising-title">
           <h3 id="start-practising-title">How to start practising</h3>
           <ol>
-            <li>For <strong>Brid Lab</strong>, walk out of Edgeville bank to fight. Type <strong>::setups</strong> to change kits.</li>
-            <li>For <strong>NH stake</strong>, <strong>DMM</strong> or <strong>Risk Fight</strong>, select your setup above.</li>
-            <li>Arrange your inventory and equipment before the fight. Use <strong>Save setup</strong> to keep your setup in this browser.</li>
-            <li>Wait for the opponent to load, then press <strong>Start</strong>. Focus on one skill at a time: clean switches, prayer changes or staying in control of your supplies.</li>
+            <li>Choose a fight and press <strong>Start</strong>. Your opponent loads first, and NH stake is the largest download.</li>
+            <li>Before you start, arrange your inventory and gear. <strong>Save this setup</strong> in the journal tab keeps it in this browser.</li>
+            <li>The journal tab also refills your special attack, stops freezes, changes who has PID and clears the trees.</li>
+            <li>In <strong>Brid Lab</strong>, type <strong>::setups</strong> to choose both kits, then walk out of the bank to fight.</li>
           </ol>
+        </section>
+        <section aria-labelledby="ai-practice-title">
+          <h3 id="ai-practice-title">Who are you fighting?</h3>
+          <p>
+            NH stake, DMM and Risk Fight each have a neural network that learned by fighting itself. It chooses gear, prayers,
+            attacks, movement and supplies from what happens in the fight.
+          </p>
+          <p>
+            Brid Lab's opponent is not AI. It is a program that follows written rules, with some chance. It sees your gear and
+            where you stand one tick late, and never your clicks.
+          </p>
+          <p>The <a href="/blog/">training blog</a> tells how the neural networks were made.</p>
         </section>
         <section aria-labelledby="nh-practice-title">
           <h3 id="nh-practice-title">What are NH and tribrid fights?</h3>
           <p>
-            NH means &ldquo;no honour&rdquo;, a style of OSRS PvP that uses protection prayers and switches
-            between melee, ranged and magic. Tribrid practice brings those three attack styles together:
-            changing your gear, choosing an attack and defending against the opponent's next move.
+            NH means &ldquo;no honour&rdquo;, a style of OSRS PvP that uses protection prayers and switches between melee, ranged and
+            magic. Tribrid practice brings those three attack styles together: changing your gear, choosing an attack and
+            defending against the opponent's next move.
           </p>
           <p>
-            Use repeated fights to work on switching accurately under pressure, responding with the
-            right prayer, moving around freezes and finding time to eat or restore prayer.
+            Use repeated fights to work on switching accurately under pressure, responding with the right prayer, moving
+            around freezes and finding time to eat or restore prayer.
           </p>
-        </section>
-        <section aria-labelledby="ai-practice-title">
-          <h3 id="ai-practice-title">Practise against a trained AI opponent</h3>
-          <p>
-            NH stake, DMM and Risk Fight each use a model trained through self-play. It chooses gear,
-            prayers, attacks, movement and supplies from the fight state. Brid Lab uses its own hybrid opponent.
-          </p>
-          <p>Read the <a href="/blog/">NH AI training blog</a> for the development story and how the opponents were trained.</p>
         </section>
         <section aria-labelledby="browser-practice-title">
           <h3 id="browser-practice-title">Do I need to download a client or log in?</h3>
           <p>
-            No download or RuneScape login is needed. The trainer runs in a browser with JavaScript
-            and WebGL enabled. Your settings and saved setup stay in this browser. A mouse and
-            keyboard give you the intended practice controls.
+            No download or RuneScape login is needed. The trainer runs in a browser with JavaScript and WebGL, and your
+            settings and saved setups stay in it. Play with a mouse and keyboard.
           </p>
           <p>
-            This is a standalone practice simulation. It does not connect to the live game, use
-            player accounts or transfer items or progress into OSRS.
+            This is a standalone practice simulation. It does not connect to the live game, use player accounts or transfer
+            items or progress into OSRS.
           </p>
         </section>
       </div>
+    </section>
+    <footer class="siteFooter">
       <nav aria-label="NH Trainer resources">
         <a href="#root">Back to the trainer</a>
         <a href="/blog/">AI training blog</a>
         <a href="https://github.com/NotCoco/nh-trainer">View the open-source project</a>
       </nav>
-      <p class="nhPracticeNotice">
-        Free unofficial fan/practice project. Created using intellectual property belonging to
-        Jagex Limited under the terms of Jagex's Fan Content Policy. This content is not endorsed
-        by or affiliated with Jagex.
+      <p>
+        Free unofficial fan/practice project. Created using intellectual property belonging to Jagex Limited under the terms
+        of Jagex's Fan Content Policy. This content is not endorsed by or affiliated with Jagex.
       </p>
-    </section>
+    </footer>
     <script type="module" src="/src/ui/main.tsx"></script>
   </body>
 </html>

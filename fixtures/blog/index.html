@@ -22,12 +22,12 @@
     <meta property="og:image" content="https://nh-train.com/nh-trainer-preview.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="NH Trainer browser client with NH stake and DMM practice setups" />
+    <meta property="og:image:alt" content="A fight in the NH Trainer browser client" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Training an OSRS NH PvP AI | NH Trainer Blog" />
     <meta name="twitter:description" content="Development notes on trained AI opponents for browser-based NH and DMM PvP practice." />
     <meta name="twitter:image" content="https://nh-train.com/nh-trainer-preview.png" />
-    <meta name="twitter:image:alt" content="NH Trainer browser client with NH stake and DMM practice setups" />
+    <meta name="twitter:image:alt" content="A fight in the NH Trainer browser client" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -41,9 +41,14 @@
       }
     </script>
     <style>
+      /* The colours, fonts and header of the main page (src/ui/site.css). */
       :root {
-        color: #eadfc8;
+        --gold: #f1c86c;
+        --link: #dfbd72;
+        --line: rgb(171 129 62 / 0.28);
+        --serif: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, ui-serif, serif;
         background: #15130f;
+        color: #d3c9b3;
         font-family: Aptos, "Segoe UI", ui-sans-serif, system-ui, sans-serif;
       }
 
@@ -53,104 +58,134 @@
 
       body {
         margin: 0;
-        min-height: 100vh;
-        background:
-          linear-gradient(120deg, rgb(91 77 45 / 0.18), transparent 42%),
-          linear-gradient(180deg, #1a1711 0%, #11100d 56%, #090907 100%);
-      }
-
-      main {
-        width: min(860px, calc(100vw - 40px));
-        margin: 0 auto;
-        padding: 42px 0 64px;
-      }
-
-      nav {
-        margin-bottom: 36px;
-        font-size: 14px;
       }
 
       a {
-        color: #dfbd72;
-        font-weight: 700;
-        text-decoration: none;
-        text-underline-offset: 3px;
+        color: var(--link);
+        text-underline-offset: 4px;
       }
 
       a:hover,
       a:focus-visible {
-        color: #f0cc7a;
-        text-decoration: underline;
+        color: #fff0c5;
       }
 
-      .eyebrow {
-        margin: 0 0 10px;
-        color: #8f846f;
-        font-size: 12px;
-        font-weight: 800;
-        letter-spacing: 0;
-        text-transform: uppercase;
+      header {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        height: 60px;
+        padding: 0 clamp(16px, 2.6vw, 40px);
+        border-bottom: 1px solid var(--line);
+        background: #100e0a;
+      }
+
+      header a {
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .wordmark {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        margin-right: auto;
+        color: #f5ead0;
+        font: 650 28px / 1 var(--serif);
+      }
+
+      .wordmark span {
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 36px;
+        border: 1px solid rgb(171 129 62 / 0.6);
+        background: linear-gradient(145deg, #42351d, #17130d);
+        box-shadow:
+          inset 1px 1px 0 rgb(255 231 166 / 0.16),
+          inset -1px -1px 0 rgb(0 0 0 / 0.78);
+        color: var(--gold);
+        font-size: 18px;
+      }
+
+      main {
+        width: min(760px, calc(100% - 40px));
+        margin: 0 auto;
+        padding: 56px 0 72px;
+      }
+
+      h1,
+      h2 {
+        color: var(--gold);
+        font-family: var(--serif);
+        font-weight: 650;
       }
 
       h1 {
-        max-width: 720px;
         margin: 0;
-        color: #f5ead0;
-        font-family: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
-        font-size: clamp(38px, 7vw, 72px);
-        line-height: 0.96;
-        text-shadow: 0 1px 0 rgb(0 0 0 / 0.85);
+        font-size: clamp(32px, 5vw, 46px);
+        line-height: 1.15;
       }
 
       .intro {
-        max-width: 700px;
-        margin: 20px 0 42px;
-        color: #bdb198;
-        font-size: 17px;
-        line-height: 1.62;
+        margin: 20px 0 48px;
+        color: #e9e0cb;
+        font-size: 19px;
+        line-height: 1.6;
       }
 
       article {
         display: grid;
-        gap: 34px;
+        gap: 44px;
       }
 
       section {
-        border-top: 1px solid rgb(171 129 62 / 0.28);
-        padding-top: 22px;
+        padding-top: 32px;
+        border-top: 1px solid var(--line);
       }
 
       h2 {
-        margin: 0 0 12px;
-        color: #dfbd72;
-        font-size: 22px;
-        line-height: 1.2;
+        margin: 0 0 14px;
+        font-size: 25px;
+        line-height: 1.3;
       }
 
-      p {
-        margin: 0 0 14px;
-        color: #b9ad95;
-        font-size: 15px;
-        line-height: 1.68;
+      p,
+      ul {
+        margin: 0 0 16px;
+        font-size: 16px;
+        line-height: 1.7;
+      }
+
+      section > :last-child {
+        margin-bottom: 0;
       }
 
       ul {
-        margin: 0;
-        padding-left: 20px;
-        color: #b9ad95;
-        line-height: 1.68;
+        padding-left: 22px;
       }
 
       li + li {
-        margin-top: 6px;
+        margin-top: 8px;
       }
 
+      li::marker {
+        color: var(--gold);
+      }
+
+      code {
+        color: #e9e0cb;
+      }
     </style>
   </head>
   <body>
+    <header>
+      <a class="wordmark" href="/" aria-label="NH Trainer"><span aria-hidden="true">NH</span>Trainer</a>
+      <a href="/">Back to the trainer</a>
+      <a href="https://github.com/NotCoco/nh-trainer">GitHub</a>
+    </header>
     <main>
-      <nav><a href="/">Back to NH Trainer</a></nav>
-      <p class="eyebrow">Development blog</p>
       <h1>Training an NH AI opponent for browser PvP practice</h1>
       <p class="intro">
         NH Trainer is a browser practice client for fighting a trained sparring partner. This blog

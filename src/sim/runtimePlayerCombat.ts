@@ -169,6 +169,8 @@ export interface RuntimePlayerQueuedHit {
   readonly rawDamage: number;
   readonly maxDamage: number;
   readonly hitChance: number;
+  /** The accuracy roll succeeded, even when the damage came out as 0. Only the picture on screen uses this. */
+  readonly landed?: boolean;
   readonly defenderProtectionPrayer?: ProtectionPrayerId;
   readonly freezeDurationTicks?: number;
   readonly boltEffect?: RuntimePlayerCombatBoltEffect;
@@ -362,6 +364,7 @@ export type RuntimePlayerCombatEvent =
       readonly rawDamage: number;
       readonly maxDamage: number;
       readonly hitChance: number;
+      readonly landed?: boolean;
       readonly defenderProtectionPrayer?: ProtectionPrayerId;
       readonly previousHitpoints: number;
       readonly nextHitpoints: number;
@@ -2978,6 +2981,7 @@ function tryRuntimePlayerAttack(
         rawDamage: damageRoll.damage,
         maxDamage: damageRoll.maxDamage,
         hitChance: damageRoll.hitChance,
+        landed: damageRoll.hitLanded,
         ...(defenderProtectionPrayer ? { defenderProtectionPrayer } : {}),
         ...(activeBoltEffect ? { boltEffect: activeBoltEffect } : {}),
         // Source: Elder maul Pulverize drains 35% of the target's Defence level on a successful hit.
@@ -3115,6 +3119,7 @@ function buildRuntimePlayerCombatWebweaverSwarmResult(
       rawDamage: damage,
       maxDamage: hitMax,
       hitChance: roll.hitChance,
+      landed: roll.hitLanded,
       ...(defenderProtectionPrayer ? { defenderProtectionPrayer } : {})
     });
   }
@@ -3324,6 +3329,7 @@ function tryRuntimePlayerGmaulSpecial(
       rawDamage: damageRoll.damage,
       maxDamage: damageRoll.maxDamage,
       hitChance: damageRoll.hitChance,
+      landed: damageRoll.hitLanded,
       ...(defenderProtectionPrayer ? { defenderProtectionPrayer } : {})
     });
   }
@@ -3523,6 +3529,7 @@ function applyRuntimePlayerQueuedHit(
       rawDamage: hit.rawDamage,
       maxDamage: hit.maxDamage,
       hitChance: hit.hitChance,
+      landed: hit.landed,
       ...(defenderProtectionPrayer ? { defenderProtectionPrayer } : {}),
       previousHitpoints: defender.hitpoints,
       nextHitpoints: nextDefenderHitpoints,

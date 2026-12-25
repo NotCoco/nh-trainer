@@ -514,7 +514,7 @@ app.whenReady().then(async () => {
 
   try {
     const objects = await readExpectedObjects();
-    await window.loadFile(path.join(projectRoot, "dist", "index.html"));
+    await window.loadFile(path.join(projectRoot, "dist", "classic.html"));
     const runtimeReadyMessage = await waitForReady(
       window,
       'section[aria-labelledby="runtime-scene"]',

@@ -75,6 +75,9 @@ const RUNELITE_FRAME_CONFIG_SOURCE =
   "ClientUI.updateFrameConfig sets frame title, always-on-top, resizable, expandResizeType, containInScreen, and clears remembered bounds when disabled";
 const RUNELITE_STRETCHED_MODE_PLUGIN_ID = "stretched-mode";
 const RUNELITE_TRAINER_DISABLED_PLUGIN_IDS = new Set(["attack-styles"]);
+/** What the native client does by itself: it scales, smooths and renders its own way, and its Options tab remaps the keys. */
+const RUNELITE_NATIVE_CLIENT_PLUGIN_IDS = new Set(["stretched-mode", "gpu", "animation-smoothing", "key-remapping"]);
+const RUNELITE_NO_PLUGIN_IDS: ReadonlySet<string> = new Set();
 const RUNELITE_TRAINER_DISABLED_PLUGIN_SOURCE =
   "NH trainer disables AttackStylesPlugin at the plugin manager boundary; combat tab attack-style widgets remain source-backed.";
 const RUNELITE_STRETCHED_MODE_SOURCE =
@@ -907,6 +910,10 @@ interface RuneliteClientShellProps extends PropsWithChildren {
   readonly suppliesTrackerSnapshot?: RuneliteSuppliesTrackerSnapshot | null;
   readonly pvpToolsSnapshot?: RunelitePvpToolsSnapshot | null;
   readonly onConfigSnapshotChange?: (snapshot: RuneliteClientConfigSnapshot) => void;
+  /** The game inside sizes itself and draws the plugins' overlays, so the shell only adds the side panel. */
+  readonly native?: boolean;
+  /** Hears which page of the side panel is open. */
+  readonly onPageChange?: (id: string | null) => void;
 }
 
 interface RuneliteOpenConfigRequest {
@@ -4591,7 +4598,9 @@ export function RuneliteClientShell({
   pvpTrackerSnapshot = null,
   suppliesTrackerSnapshot = null,
   pvpToolsSnapshot = null,
-  onConfigSnapshotChange
+  onConfigSnapshotChange,
+  native = false,
+  onPageChange
 }: RuneliteClientShellProps): JSX.Element {
   const [sidebarState, dispatchSidebar] = useReducer(runeliteSidebarReducer, RUNELITE_INITIAL_SIDEBAR_STATE);
   const [pinnedPluginIds, setPinnedPluginIds] = useState(() => defaultRunelitePinnedPluginIds());
@@ -4617,8 +4626,8 @@ export function RuneliteClientShell({
     [antiDragHotkeyState, configValuesByPluginId, enabledPluginIds]
   );
   const clientFrameConfig = useMemo(
-    () => runeliteClientFrameConfig(configSnapshot, pvpTrackerSnapshot?.playerName ?? null),
-    [configSnapshot, pvpTrackerSnapshot?.playerName]
+    () => runeliteClientFrameConfig(configSnapshot, native ? null : pvpTrackerSnapshot?.playerName ?? null),
+    [configSnapshot, native, pvpTrackerSnapshot?.playerName]
   );
   const antiDragMouseTrackingEnabled = runeliteAntiDragMouseTrackingEnabled(configSnapshot.antiDrag);
   const toolbarEntries = useMemo(
@@ -4645,6 +4654,11 @@ export function RuneliteClientShell({
   useEffect(() => {
     onConfigSnapshotChange?.(configSnapshot);
   }, [configSnapshot, onConfigSnapshotChange]);
+
+  const visiblePanelId = visiblePanel?.id ?? null;
+  useEffect(() => {
+    onPageChange?.(visiblePanelId);
+  }, [onPageChange, visiblePanelId]);
 
   useEffect(() => {
     if (antiDragMouseTrackingEnabled) {
@@ -4890,6 +4904,31 @@ export function RuneliteClientShell({
     return () => window.removeEventListener("runelite-config-value-set", handleConfigValueSet);
   }, [setConfigValue]);
 
+  const sidebarToggle = (
+    <div
+      className="runeliteSidebarToggleHotZone"
+      data-source-range={RUNELITE_SIDEBAR_TOGGLE_RANGE_SOURCE}
+      data-source-x="client.getRealDimensions().width - sidebarOpenIcon.getWidth() - 5"
+    >
+      <button
+        className="runeliteSidebarToggleButton"
+        type="button"
+        title={sidebarState.isSidebarOpen ? "Close SideBar" : "Open SideBar"}
+        aria-label={sidebarState.isSidebarOpen ? "Close SideBar" : "Open SideBar"}
+        aria-pressed={sidebarState.isSidebarOpen}
+        data-sidebar-open={String(sidebarState.isSidebarOpen)}
+        data-source-overlay={RUNELITE_SIDEBAR_TOGGLE_SOURCE}
+        data-source-click={RUNELITE_SIDEBAR_TOGGLE_CLICK_SOURCE}
+        data-source-flip={RUNELITE_SIDEBAR_TOGGLE_FLIP_SOURCE}
+        data-source-state={RUNELITE_SIDEBAR_TOGGLE_STATE_SOURCE}
+        data-source-hotkey={RUNELITE_SIDEBAR_HOTKEY_SOURCE}
+        onClick={toggleSidebar}
+      >
+        <img src="runelite-ui/open_rs.png" alt="" draggable={false} />
+      </button>
+    </div>
+  );
+
   return (
     <div
       ref={shellRef}
@@ -4943,6 +4982,12 @@ export function RuneliteClientShell({
       data-source-disabled-plugins={RUNELITE_TRAINER_DISABLED_PLUGIN_SOURCE}
       style={runeliteClientShellStyle(configSnapshot)}
     >
+      {native ? (
+        <div className="runeliteClientPanelFrame" data-native="true">
+          {children}
+          {sidebarToggle}
+        </div>
+      ) : (
       <div
         className="runeliteClientPanelFrame"
         data-stretched-mode={String(stretchedClientLayout.enabled)}
@@ -5107,30 +5152,10 @@ export function RuneliteClientShell({
           overlayLocations={overlayLocations}
         />
         <RunelitePvpToolsPlayerCountOverlay snapshot={pvpToolsSnapshot} config={configSnapshot.pvpTools} />
-        <div
-          className="runeliteSidebarToggleHotZone"
-          data-source-range={RUNELITE_SIDEBAR_TOGGLE_RANGE_SOURCE}
-          data-source-x="client.getRealDimensions().width - sidebarOpenIcon.getWidth() - 5"
-        >
-          <button
-            className="runeliteSidebarToggleButton"
-            type="button"
-            title={sidebarState.isSidebarOpen ? "Close SideBar" : "Open SideBar"}
-            aria-label={sidebarState.isSidebarOpen ? "Close SideBar" : "Open SideBar"}
-            aria-pressed={sidebarState.isSidebarOpen}
-            data-sidebar-open={String(sidebarState.isSidebarOpen)}
-            data-source-overlay={RUNELITE_SIDEBAR_TOGGLE_SOURCE}
-            data-source-click={RUNELITE_SIDEBAR_TOGGLE_CLICK_SOURCE}
-            data-source-flip={RUNELITE_SIDEBAR_TOGGLE_FLIP_SOURCE}
-            data-source-state={RUNELITE_SIDEBAR_TOGGLE_STATE_SOURCE}
-            data-source-hotkey={RUNELITE_SIDEBAR_HOTKEY_SOURCE}
-            onClick={toggleSidebar}
-          >
-            <img src="runelite-ui/open_rs.png" alt="" draggable={false} />
-          </button>
-        </div>
+        {sidebarToggle}
       </div>
       </div>
+      )}
       <aside
         className="runeliteNavContainer"
         aria-hidden={visiblePanel === null}
@@ -5161,6 +5186,7 @@ export function RuneliteClientShell({
                 pvpToolsSnapshot={pvpToolsSnapshot}
                 pvpToolsConfig={configSnapshot.pvpTools}
                 openConfigRequest={openConfigRequest}
+                hiddenPluginIds={native ? RUNELITE_NATIVE_CLIENT_PLUGIN_IDS : RUNELITE_NO_PLUGIN_IDS}
                 pinnedPluginIds={pinnedPluginIds}
                 enabledPluginIds={enabledPluginIds}
                 configValuesByPluginId={configValuesByPluginId}
@@ -5231,6 +5257,7 @@ function RunelitePanelContent({
   pvpToolsSnapshot,
   pvpToolsConfig,
   openConfigRequest,
+  hiddenPluginIds,
   pinnedPluginIds,
   enabledPluginIds,
   configValuesByPluginId,
@@ -5246,6 +5273,7 @@ function RunelitePanelContent({
   readonly pvpToolsSnapshot: RunelitePvpToolsSnapshot | null;
   readonly pvpToolsConfig: RunelitePvpToolsConfigSnapshot;
   readonly openConfigRequest: RuneliteOpenConfigRequest | null;
+  readonly hiddenPluginIds: ReadonlySet<string>;
   readonly pinnedPluginIds: ReadonlySet<string>;
   readonly enabledPluginIds: ReadonlySet<string>;
   readonly configValuesByPluginId: Readonly<Record<string, Readonly<Record<string, RuneliteConfigValue>>>>;
@@ -5257,6 +5285,7 @@ function RunelitePanelContent({
   if (panel.id === "configuration") {
     return (
       <RuneliteConfigurationPanel
+        hiddenPluginIds={hiddenPluginIds}
         pinnedPluginIds={pinnedPluginIds}
         enabledPluginIds={enabledPluginIds}
         configValuesByPluginId={configValuesByPluginId}
@@ -5703,7 +5732,7 @@ function runeliteClientPanelStyle(
   return Object.keys(style).length === 0 ? undefined : style;
 }
 
-function runeliteClientPanelCursorCss(config: RuneliteClientConfigSnapshot): string | undefined {
+export function runeliteClientPanelCursorCss(config: RuneliteClientConfigSnapshot): string | undefined {
   if (runeliteAntiDragCursorActive(config.antiDrag)) {
     return runeliteCustomCursorCssFromStyle(config.antiDrag.cursorStyle);
   }
@@ -6168,6 +6197,7 @@ function runeliteClampedOverlayLocation(
 }
 
 function RuneliteConfigurationPanel({
+  hiddenPluginIds,
   pinnedPluginIds,
   enabledPluginIds,
   configValuesByPluginId,
@@ -6177,6 +6207,7 @@ function RuneliteConfigurationPanel({
   onResetConfigValues,
   onConfigValueChange
 }: {
+  readonly hiddenPluginIds: ReadonlySet<string>;
   readonly pinnedPluginIds: ReadonlySet<string>;
   readonly enabledPluginIds: ReadonlySet<string>;
   readonly configValuesByPluginId: Readonly<Record<string, Readonly<Record<string, RuneliteConfigValue>>>>;
@@ -6203,12 +6234,15 @@ function RuneliteConfigurationPanel({
     const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const sortedItems = sortRuneliteConfigPluginListItems(runeliteTrainerAvailablePluginListItems(), clientShellConfigValues);
     const visible = sortedItems.filter(
-      (item) => !runeliteConfigPluginHiddenByCategory(item.pluginType, clientShellConfigValues) && matchesRunelitePluginSearchTerms(item, terms)
+      (item) =>
+        !hiddenPluginIds.has(item.id) &&
+        !runeliteConfigPluginHiddenByCategory(item.pluginType, clientShellConfigValues) &&
+        matchesRunelitePluginSearchTerms(item, terms)
     );
     const pinned = visible.filter((item) => pinnedPluginIds.has(item.id));
     const unpinned = visible.filter((item) => !pinnedPluginIds.has(item.id));
     return [...pinned, ...unpinned];
-  }, [clientShellConfigValues, pinnedPluginIds, search]);
+  }, [clientShellConfigValues, hiddenPluginIds, pinnedPluginIds, search]);
 
   if (activeConfigPluginId) {
     const activeItem = runeliteTrainerAvailablePluginListItems().find((item) => item.id === activeConfigPluginId) ?? null;

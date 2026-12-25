@@ -1260,10 +1260,13 @@ function makeGlb(name, mesh, extras, materialName) {
 // rectangle. Inside it, retain the trainer's object list and collision rules
 // so the tree toggle and object actions still match what the player sees.
 async function bridArenaMesh(arena, textureDefs) {
-  const html = gunzipSync(await readFile(path.join(projectRoot, "src/ui/edgeville.bin"))).toString();
-  const { bundle, assets } = JSON.parse(html.match(/<script id="brid-lab-assets" type="application\/json">(.+?)<\/script>/s)[1]);
+  // The map pack's layout is described in src/native/assets.ts.
+  const pack = gunzipSync(await readFile(path.join(projectRoot, "src/native/maps/edgeville.bin")));
+  const filesStart = 4 + pack.readUInt32LE(0);
+  const { bundle, files } = JSON.parse(pack.subarray(4, filesStart).toString());
+  const file = (name) => pack.subarray(filesStart + files[name][0], filesStart + files[name][0] + files[name][1]);
   const { origin: [ox, oy], size, navigation, terrain, objects } = bundle.scene;
-  const nav = Buffer.from(assets[navigation], "base64");
+  const nav = file(navigation);
   const height = (x, y) => nav.readInt32LE(4 * (size * size + (x - ox) * (size + 1) + y - oy));
   for (const tile of arena.tiles) {
     const { x, y } = tile;
@@ -1278,7 +1281,7 @@ async function bridArenaMesh(arena, textureDefs) {
   const { west, east, south, north } = arena.bounds;
   // Three 28-byte corners per face in the native export.
   for (const layer of [terrain, objects]) {
-    const data = Buffer.from(assets[layer], "base64");
+    const data = file(layer);
     for (let i = 0; i < data.length; i += 84) {
       const x = ox + (data.readInt32LE(i) + data.readInt32LE(i + 28) + data.readInt32LE(i + 56)) / 384;
       const y = oy + (data.readInt32LE(i + 8) + data.readInt32LE(i + 36) + data.readInt32LE(i + 64)) / 384;

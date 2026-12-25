@@ -353,7 +353,7 @@ app.whenReady().then(async () => {
   });
 
   try {
-    await window.loadFile(path.join(projectRoot, "dist", "index.html"));
+    await window.loadFile(path.join(projectRoot, "dist", "classic.html"));
     await window.webContents.executeJavaScript(`(() => { window.__NH_TRAINER_ENABLE_RUNTIME_MOTION_DEBUG = true; })()`);
     await waitForReady(window);
     await dispatchEvent(window, "nh-runtime-camera", { camera: "top" });

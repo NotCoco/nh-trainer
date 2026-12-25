@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- Takes the still behind the page with the client's own renderer: see backdrop.ts. -->
+<html lang="en">
+  <meta charset="UTF-8" />
+  <base href="/" />
+  <title>Backdrop</title>
+  <style>
+    html, body { margin: 0; background: #000; }
+    /* As large as the interface, so that one unit of the view is one pixel of the page. */
+    #host { position: relative; width: 765px; height: 503px; }
+    canvas { position: absolute; }
+  </style>
+  <div id="host"><canvas id="scene"></canvas></div>
+  <script type="module" src="/dev/backdrop.ts"></script>
+</html>

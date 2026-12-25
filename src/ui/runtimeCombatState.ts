@@ -13,9 +13,6 @@ import {
   NH_TILE_WORLD_UNITS
 } from "../render/nhTileMovement";
 import {
-  type NhInventoryItemDefinitionStore
-} from "../render/nhInventory";
-import {
   runtimePlayerCombatDefaultLevels,
   type CombatLevels,
   type PrayerId,
@@ -102,9 +99,11 @@ export const nhEquipmentSlotByServerSlot = new Map<number, EquipmentSlot>([
   [13, "ammo"]
 ]);
 
+type ItemNames = ReadonlyMap<number, { readonly name: string }>;
+
 export function visibleEquipmentFromRuntimeItemIdsBySlot(
   equipmentBySlot: RuntimeEquipmentItemIdsBySlot,
-  itemDefinitions: NhInventoryItemDefinitionStore
+  itemDefinitions: ItemNames
 ): VisibleEquipment {
   const equipment: Partial<Record<EquipmentSlot, { readonly itemId: number; readonly name: string }>> = {};
   for (const [serverSlot, itemId] of equipmentBySlot) {
@@ -122,7 +121,7 @@ export function visibleEquipmentFromRuntimeItemIdsBySlot(
 
 export function visibleEquipmentItemsFromRuntimeInventory(
   slots: readonly (RuntimeInventorySlot | null)[] | null | undefined,
-  itemDefinitions: NhInventoryItemDefinitionStore
+  itemDefinitions: ItemNames
 ): readonly VisibleEquipmentItem[] {
   if (!slots) {
     return [];
@@ -236,11 +235,11 @@ export function manualPolicyActorMovementViewFromTiles(
 }
 
 export function manualPolicyActorAppearanceView(
-  actor: ManualActorState,
+  actor: Pick<ManualActorState, "tile" | "loadoutId">,
   combatActor: RuntimePlayerCombatActorState,
   tick: number,
   equipmentOverride: RuntimeEquipmentItemIdsBySlot | null,
-  itemDefinitions: NhInventoryItemDefinitionStore,
+  itemDefinitions: ItemNames,
   activePrayers: readonly PrayerId[] = [],
   movement: ManualPolicyActorMovementView = manualPolicyStationaryMovementView,
   inventorySlots?: readonly (RuntimeInventorySlot | null)[] | null

@@ -736,7 +736,7 @@ app.whenReady().then(async () => {
   });
 
   try {
-    await window.loadFile(path.join(projectRoot, "dist", "index.html"));
+    await window.loadFile(path.join(projectRoot, "dist", "classic.html"));
     await waitForReady(window);
 
     await setRuntimeWeapon(window, 12006);

@@ -97,7 +97,7 @@ app.whenReady().then(async () => {
   });
 
   try {
-    await window.loadFile(path.join(projectRoot, "dist", "index.html"));
+    await window.loadFile(path.join(projectRoot, "dist", "classic.html"));
     await waitForReady(window);
     const state = await exerciseWheelZoom(window);
     if (!state.ok) {

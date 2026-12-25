@@ -397,7 +397,7 @@ app.whenReady().then(async () => {
   try {
     const manifest = await withClientViewTraceFixtureIds(await readManifest());
     await fs.mkdir(outputRoot, { recursive: true });
-    await window.loadFile(path.join(projectRoot, "dist", "index.html"));
+    await window.loadFile(path.join(projectRoot, "dist", "classic.html"));
     const runtimeReadyMessage = await waitForReady(
       window,
       'section[aria-labelledby="runtime-scene"]',

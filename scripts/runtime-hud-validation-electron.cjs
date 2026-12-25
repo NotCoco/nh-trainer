@@ -1352,7 +1352,7 @@ app.whenReady().then(async () => {
 
   try {
     assertHudSourceGuards();
-    const runtimeReadyMessage = await window.loadFile(path.join(projectRoot, "dist", "index.html")).then(() => waitForReady(window));
+    const runtimeReadyMessage = await window.loadFile(path.join(projectRoot, "dist", "classic.html")).then(() => waitForReady(window));
     await selectRuntimeReplay(window, "generated-nh-duel-v1");
     await setRuntimeCycle(window, 0);
     const initialHud = await readRuntimeHud(window);

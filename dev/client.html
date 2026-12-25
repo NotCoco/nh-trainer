@@ -1,0 +1,13 @@
+<!doctype html>
+<!-- A bare page for checking the client by hand or from a script. It is not part of the website build.
+     /dev/client.html?mode=brid, add &manual=1 to run ticks from the console: client.test.tick(). -->
+<html lang="en">
+  <meta charset="UTF-8" />
+  <base href="/" />
+  <title>Client check</title>
+  <style>
+    html, body, #host { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+  </style>
+  <div id="host" class="nativeClient"></div>
+  <script type="module" src="/dev/client.ts"></script>
+</html>

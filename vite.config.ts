@@ -1,7 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-export default defineConfig({
+// The site is index.html. The checks that compare the first client with the Java client also need classic.html,
+// which "npm run build" adds.
+export default defineConfig(({ mode }) => ({
   base: "./",
   plugins: [
     react(),
@@ -22,6 +24,7 @@ export default defineConfig({
     emptyOutDir: true,
     chunkSizeWarningLimit: 650,
     rollupOptions: {
+      input: mode === "classic" ? ["index.html", "classic.html"] : "index.html",
       output: {
         manualChunks(id) {
           const normalizedId = id.replace(/\\/g, "/");
@@ -37,4 +40,4 @@ export default defineConfig({
       }
     }
   }
-});
+}));

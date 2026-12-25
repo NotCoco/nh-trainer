@@ -1,6 +1,6 @@
 # AI Runtime Overview
 
-NH Trainer is built around a browser fight runtime and a trained opponent policy.
+NH Trainer is built around a browser fight runtime and a trained opponent policy. Brid Lab is the exception: its opponent is a program that follows written rules.
 
 ## Runtime Loop
 
@@ -48,7 +48,9 @@ Stored profile data includes:
 - `src/sim`: game tick state, movement, combat, supplies, prayers, equipment, and NH duel logic.
 - `src/sim/nh`: policy observations, action mapping, gear profiles, and duel helpers.
 - `src/bot`: policy loading and scoring.
-- `src/ui`: browser client, fight controls, overlays, and local profile UI.
+- `src/native`: the client all four fights share: world, HUD, input, sound and options.
+- `src/games`: the fights on that client. `nh` holds NH stake, DMM and Risk Fight, `brid` holds Brid Lab and its rule-based opponent.
+- `src/ui`: the page around the client, the RuneLite side panel, and local profile storage.
 - `fixtures/ai`: trained policy checkpoints used by the browser build.
 - `fixtures/assets`: item, equipment, animation, sprite, and model data used by the runtime.
 

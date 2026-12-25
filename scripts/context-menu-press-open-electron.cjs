@@ -143,7 +143,7 @@ app.whenReady().then(async () => {
   const run = (script) => window.webContents.executeJavaScript(script);
 
   try {
-    await window.loadFile(path.join(projectRoot, "dist", "index.html"));
+    await window.loadFile(path.join(projectRoot, "dist", "classic.html"));
     await waitForReady(window, 'section[aria-labelledby="runtime-scene"]', "runtime scene");
     await waitForReady(window, 'canvas[aria-label="Two actor runtime arena scene"]', "scene canvas");
     await delay(1500);

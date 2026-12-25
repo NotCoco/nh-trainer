@@ -327,7 +327,7 @@ app.whenReady().then(async () => {
   });
 
   try {
-    await window.loadFile(path.join(projectRoot, "dist", "index.html"));
+    await window.loadFile(path.join(projectRoot, "dist", "classic.html"));
     await waitForShell(window);
     const result = await verifyKeyRemapping(window);
     if (!result.ok) {

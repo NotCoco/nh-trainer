@@ -121,7 +121,7 @@ async function loadRuntimeWindow(window) {
   if (targetUrl) {
     await window.loadURL(targetUrl);
   } else {
-    await window.loadFile(path.join(projectRoot, "dist", "index.html"));
+    await window.loadFile(path.join(projectRoot, "dist", "classic.html"));
   }
   return waitForReady(window);
 }

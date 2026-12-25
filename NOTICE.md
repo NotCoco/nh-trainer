@@ -12,7 +12,8 @@ NH Trainer. It does not grant rights to third-party game assets, cache-derived
 assets, game names, trademarks, trade dress, or other material owned by Jagex or
 any other third party.
 
-The Brid Lab renderer is distributed under the
+The client that all four fights share (`src/native`, `src/games` and
+`tools/client-export`) is distributed under the
 [BSD 2-Clause License](fixtures/brid-lab-license.txt).
 
 This project does not connect to the live game, does not use Jagex accounts,
