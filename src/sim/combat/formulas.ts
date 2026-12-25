@@ -38,7 +38,6 @@ export interface StyleEvInput {
   readonly defenceBoostMultiplier?: number;
   readonly magicDefenceBoostMultiplier?: number;
   readonly strengthBoostMultiplier?: number;
-  readonly accuracyModifier?: number;
   readonly maxMagicDamage?: number;
 }
 
@@ -67,9 +66,6 @@ export const zeroBonuses: BonusTable = {
   magic_damage_bonus: 0,
   prayer_bonus: 0
 };
-
-export const NH_PVP_MAGIC_ACCURACY_MODIFIER = 1.22;
-export const NH_PVP_MELEE_ACCURACY_MODIFIER = 1.12;
 
 export function aggregateBonuses(items: readonly { readonly bonuses: Partial<BonusTable> }[]): BonusTable {
   const total: Record<BonusKey, number> = { ...zeroBonuses };
@@ -181,14 +177,13 @@ export function maxDamage(input: StyleEvInput): number {
 }
 
 export function estimateStyleEv(input: StyleEvInput): StyleEvEstimate {
-  const attack =
-    attackRoll(
-      input.attackerLevels,
-      input.attackerBonuses,
-      input.style,
-      input.attackType,
-      input.attackBoostMultiplier ?? 1
-    ) * (input.accuracyModifier ?? 1);
+  const attack = attackRoll(
+    input.attackerLevels,
+    input.attackerBonuses,
+    input.style,
+    input.attackType,
+    input.attackBoostMultiplier ?? 1
+  );
   const defence = defenceRoll(
     input.defenderLevels,
     input.defenderBonuses,
@@ -261,11 +256,12 @@ function accuracyStyleBonus(
   return 0;
 }
 
+// Source: CombatUtils.getEffectiveDefence() adds three levels for DEFENSIVE and LONG_RANGED, one for CONTROLLED.
 function defenceStyleBonus(attackType: StyleEvInput["attackType"] = "accurate"): number {
-  if (attackType === "controlled" || attackType === "long_ranged") {
-    return 1;
+  if (attackType === "defensive" || attackType === "long_ranged") {
+    return 3;
   }
-  return 0;
+  return attackType === "controlled" ? 1 : 0;
 }
 
 function clamp01(value: number): number {

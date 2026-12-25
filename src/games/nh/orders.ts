@@ -8,16 +8,17 @@ import { activateRuntimePlayerCombatVengeanceTrinket, castRuntimePlayerCombatVen
 import { runtimeConsumableIdForItemId, runtimeSuppliesFromInventorySlots,
     runtimeVengeanceTrinketChargesFromInventorySlots } from "../../ui/runtimeSetupPresets";
 import { WEAPON, hasRoomToWear, potionDoses, pour, removeItem, storeRunes, swapSlots, takeOff, wear, withdrawRunes } from "../belongings";
+import { PRAYER_OFF_SOUND } from "../prayers";
 import { sameTile } from "../walking";
 import { PRAYER_RULES, SPELL_IDS, catalog, ids } from "./catalog";
-import { RULE_IDS, prayerId, prayerInfo, prayerKey } from "./fighter";
+import { RULE_IDS, prayerId, prayerKey } from "./fighter";
 import type { NhGame } from "./game";
 
 type Order = (game: NhGame, order: GameInput) => void;
 
 const { me: ME, bot: BOT } = RULE_IDS;
 const VIAL = 229, POUCH_CAPACITY = 16000;
-const DROP_SOUND = 2739, PRAYER_OFF_SOUND = 2663;
+const DROP_SOUND = 2739;
 const PROTECTION_PRAYERS = new Set(["protect from magic", "protect from missiles", "protect from melee"]);
 const NO_PRAYER = "You need to recharge your Prayer at an altar.";
 const VENGEANCE_XP = 112;
@@ -112,7 +113,7 @@ const orders: Record<string, Order> = {
         const { me } = game, { activePrayers } = me.rules;
         if (activePrayers.includes(prayerId(key))) {
             game.pray(activePrayers.filter(active => active !== prayerId(key)));
-            game.emit("prayer", { actor: "me", key, sound: PRAYER_OFF_SOUND });
+            game.emit("prayer", { actor: "me", key, sound: PRAYER_RULES[key].offSound ?? PRAYER_OFF_SOUND });
         } else if (me.levels.prayer) light(game, key);
         else game.say(NO_PRAYER);
     },
@@ -219,11 +220,11 @@ function consume(game: NhGame, slot: number): void {
 
 function light(game: NhGame, key: string): void {
     if (!game.setup.protectionPrayers && PROTECTION_PRAYERS.has(key)) return game.say("You can't use protection prayers in a risk fight.");
-    const { activePrayers } = game.me.rules, { disallowed } = PRAYER_RULES[key];
+    const { activePrayers } = game.me.rules, { disallowed, sound } = PRAYER_RULES[key];
     const kept = activePrayers.filter(active => !disallowed.includes(prayerKey(active)));
     if (kept.length < activePrayers.length) game.pray(kept);
     game.pray([...kept, prayerId(key)]);
-    game.emit("prayer", { actor: "me", key, sound: prayerInfo(key)?.soundId });
+    game.emit("prayer", { actor: "me", key, sound });
 }
 
 function useTrinket(game: NhGame, slot: number): void {

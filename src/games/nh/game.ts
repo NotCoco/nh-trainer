@@ -18,6 +18,7 @@ import { runtimeCombatActorRespawnedForFreshFightReset, runtimePlayerCombatState
 import { runtimeRecoilRingsRemaining, runtimeSuppliesFromInventorySlots,
     runtimeVengeanceTrinketChargesFromInventorySlots } from "../../ui/runtimeSetupPresets";
 import { RING, addItem, hasRoomToWear, payRunes } from "../belongings";
+import { canPray } from "../prayers";
 import { adjacent, face, fetch, follow, pursue, sameTile, walk, type Pursuit } from "../walking";
 import { START, TILE_UNITS, fightable, inReach, toTile, toUnits } from "./arena";
 import { PRAYER_RULES, SPELL_KEYS, catalog } from "./catalog";
@@ -222,8 +223,7 @@ export class NhGame implements Game {
     }
 
     prayerAvailable(key: string): boolean {
-        const { level, defence } = PRAYER_RULES[key] ?? { level: Infinity, defence: 0 }, { base } = this.me;
-        return base.prayer >= level && base.defence >= defence;
+        return Object.hasOwn(PRAYER_RULES, key) && canPray(PRAYER_RULES[key], this.me.base);
     }
 
     /** A click lights the prayer at once; the rules follow with the tick. */

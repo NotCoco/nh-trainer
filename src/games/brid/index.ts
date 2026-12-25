@@ -80,7 +80,7 @@ function start(client: Client, panel: SetupsPanel, setups: SetupsState): Mode {
                 bankData: storage.data<Record<number, (ItemData | null)[]>>("bankData"), randomizePlayerKit,
                 attackStyles: storage.data<Record<string, number>>("attackStyles"),
                 botMode: storage.get("botMode", "fun") === "tryhard" ? "tryhard" : "fun",
-                breakVials: storage.flag("breakVials", false), zeal: storage.flag("zeal", false),
+                breakVials: storage.flag("breakVials", false),
                 blueShield: storage.flag("blueShield", false), botBlueShield: storage.flag("botBlueShield", false),
                 emoteDelay: animation => Math.trunc((motions[animation]?.lengths
                     .reduce((sum, frame) => sum + (frame <= 100 ? frame : 0), 0) ?? 0) * .032),
@@ -190,9 +190,8 @@ function start(client: Client, panel: SetupsPanel, setups: SetupsState): Mode {
         if (!game.canUsePreset()) return;
         pickJson(save => {
             const preset = applySave(game, save);
-            const { zeal, breakVials } = game.options;
+            const { breakVials } = game.options;
             if (preset) storage.setData("presets", game.presets);
-            storage.set("zeal", Boolean(zeal));
             storage.set("breakVials", Boolean(breakVials));
             state.breakVials = Boolean(breakVials);
             game.emit("bank");

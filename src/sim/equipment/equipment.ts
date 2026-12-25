@@ -1,7 +1,5 @@
 import type { VisibleEquipment } from "../clientView";
 import {
-  NH_PVP_MAGIC_ACCURACY_MODIFIER,
-  NH_PVP_MELEE_ACCURACY_MODIFIER,
   aggregateBonuses,
   estimateStyleEv,
   type BonusTable,
@@ -92,7 +90,6 @@ export function estimateVisibleStyleEvs(input: VisibleStyleEvInput): readonly St
       defenderBonuses,
       attackBoostMultiplier,
       strengthBoostMultiplier,
-      accuracyModifier: nhVisiblePvpAccuracyModifier(style),
       defenceBoostMultiplier: 1 + defenderPrayer.defence,
       magicDefenceBoostMultiplier: 1 + defenderPrayer.magic,
       maxMagicDamage: input.maxMagicDamage,
@@ -132,14 +129,4 @@ export function nhVisibleMagicInterference(
     }
   }
   return interferenceCount * 0.45;
-}
-
-function nhVisiblePvpAccuracyModifier(style: CombatStyle): number {
-  if (style === "magic") {
-    return NH_PVP_MAGIC_ACCURACY_MODIFIER;
-  }
-  if (style === "stab" || style === "slash" || style === "crush") {
-    return NH_PVP_MELEE_ACCURACY_MODIFIER;
-  }
-  return 1;
 }

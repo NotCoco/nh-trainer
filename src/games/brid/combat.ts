@@ -5,6 +5,7 @@ import type { Routing } from "../../native/routing";
 import type { AttackStyle, AttackType, Game, GameEvent, GameInput, ItemData, ProjectileInfo, SpellInfo, Stat, Tile } from "../../native/types";
 import { RING, SHIELD, WEAPON, addItem, hasRoomToWear, payRunes, potionDoses, pour, removeItem, storeRunes, swapSlots, takeOff, wear,
     withdrawRunes } from "../belongings";
+import { PRAYER_OFF_SOUND, canPray } from "../prayers";
 import { adjacent, distance, face, fetch, follow, pursue, sameTile, walk } from "../walking";
 import { catalog } from "./catalog";
 import { BridBrain } from "./opponent";
@@ -14,7 +15,7 @@ import type { BridOptions, CombatPrayer, DrillState, Emit, Fighter, GroundStack,
     OpponentKit, SpecialPlan, Staff, World } from "./types";
 
 export const TICK_MS = 600;
-const { items, weapons, spells, staffs, potions, ids, bankTablet } = catalog;
+const { items, weapons, spells, staffs, potions, ids, bankTablet, prayerSetup } = catalog;
 const MAUL = ids.ORNATE_MAUL;
 const AGS = ids.ARMADYL_GODSWORD;
 const TENTACLE = ids.ABYSSAL_TENTACLE;
@@ -39,11 +40,12 @@ const returnFlight = (spell: string | null) => spell === "barrage" ? spells.blit
 const SPARE_FOOD = [ids.MARLIN, ids.HALIBUT, ids.ANGLERFISH, ids.COOKED_KARAMBWAN];
 const SPEC_COST = 500;
 const UNREACHABLE = { message: "I can't reach that!", sound: 154 };
+const SILENT = -1;
 const MAX_LEVEL = 99;
 const MAX_EXPERIENCE = 13034431;
 const PRAYERS = {
     ...catalog.prayer,
-    none: { attack: 0, strength: 0, defence: 0, magic: 0, drain: 0, sound: undefined },
+    none: { attack: 0, strength: 0, defence: 0, magic: 0, drain: 0 },
 };
 const STATS: Stat[] = ["attack", "strength", "defence", "ranged", "magic", "prayer"];
 const RECOVERING_STATS: (Stat | "hp")[] = ["hp", ...STATS.filter(stat => stat !== "prayer")];
@@ -142,9 +144,7 @@ function sumBonuses(actor: { equipment: number[] }): number[] {
 /** The highest hit and the chance to land one, with everything both fighters wear and pray right now. */
 export function damageParameters(actor: Fighter, target: Fighter, style: AttackStyle, type: AttackType,
     spellKey: string | null, special: number): { max: number; chance: number } {
-    const zeal = actor.prayer === "piety" && actor.zeal ? 0.05 : 0;
-    const prayer = PRAYERS[actor.prayer];
-    const boosts = { ...prayer, attack: prayer.attack + zeal, strength: prayer.strength + zeal };
+    const boosts = PRAYERS[actor.prayer];
     const interference = [BODY, LEGS].filter(slot => items[actor.equipment[slot]]?.bonuses[BONUS.magicAttack] < 0).length * 0.45;
     let attack = attackRoll(actor, boosts, style, type, interference);
     const defend = defenceRoll(target, PRAYERS[target.prayer], style, attackSet(target).type);
@@ -311,7 +311,6 @@ export class BridLab implements Game {
             slots.forEach((id, slot) => { if (id === TOXIC_UNCHARGED) delete data[slot]?.charges; });
         player.style = this.preferredAttackStyle(player);
         player.inventoryKit = layout;
-        player.zeal = this.options.zeal === true;
         return player;
     }
 
@@ -543,19 +542,19 @@ export class BridLab implements Game {
                 if (!actor.levels.prayer) this.emit("message", { message: "You need to recharge your Prayer at an altar." });
                 else if (isCombatPrayer(action.key) && action.key !== "none")
                     this.pray(actor, actor.prayer === action.key ? "none" : action.key);
-                else this.emit("message", { message: "Brid Lab allows Augury and Piety." });
+                else this.emit("message", { message: "Brid Lab allows Augury and Zeal." });
                 break;
             case "quick":
                 if (actor.quickActive) {
-                    if (actor.prayer === "none") this.emit("prayer", { actor: actor.kind, key: "none", sound: 2663 });
-                    else this.pray(actor, "none");
+                    if (actor.prayer === "none") this.emit("prayer", { actor: actor.kind, key: "none", sound: PRAYER_OFF_SOUND });
+                    else this.pray(actor, "none", PRAYER_OFF_SOUND);
                     actor.quickActive = false;
                 }
                 else if (actor.levels.prayer > 0) {
-                    for (const key of Object.keys(catalog.prayerSetup)) {
+                    for (const key of Object.keys(prayerSetup)) {
                         if (!(action.keys ?? [action.key]).includes(key) || actor.prayer === key) continue;
                         if (isCombatPrayer(key)) this.pray(actor, key);
-                        else this.emit("message", { message: "Brid Lab allows Augury and Piety." });
+                        else this.emit("message", { message: "Brid Lab allows Augury and Zeal." });
                     }
                     actor.quickActive = true;
                 }
@@ -606,8 +605,8 @@ export class BridLab implements Game {
     }
 
     prayerAvailable(key: string): boolean {
-        const prayer = catalog.prayerSetup[key];
-        return Boolean(prayer && this.me.base.prayer >= prayer.level && this.me.base.defence >= prayer.defence);
+        const prayer = prayerSetup[key];
+        return Boolean(prayer) && canPray(prayer, this.me.base);
     }
 
     prayerHighlighted(key: string) {
@@ -625,7 +624,7 @@ export class BridLab implements Game {
     }
 
     configureQuick(current: Record<string, boolean>, key: string): Record<string, boolean> | null {
-        const prayer = catalog.prayerSetup[key];
+        const prayer = prayerSetup[key];
         if (!prayer) return null;
         const selected = { ...current };
         if (selected[key]) delete selected[key];
@@ -1024,17 +1023,19 @@ export class BridLab implements Game {
         return potions[kind].some(id => this.use(actor, id));
     }
 
-    pray(actor: Fighter, key: CombatPrayer, sound = true): void {
+    pray(actor: Fighter, key: CombatPrayer, sound = key === "none" ? prayerSetup[actor.prayer]?.offSound ?? PRAYER_OFF_SOUND
+        : prayerSetup[key].sound): void {
         if ((key !== "none" && actor.levels.prayer === 0) || actor.prayer === key) return;
-        if (key !== "none" && ((actor.base?.prayer ?? 99) < (key === "piety" ? 70 : 77) || (actor.base?.defence ?? 99) < 70)) {
-            if (actor === this.me) this.emit("message", { message: `You need ${key === "piety" ? 70 : 77} Prayer and 70 Defence to use this prayer.` });
+        if (key !== "none" && !canPray(prayerSetup[key], actor.base)) {
+            if (actor === this.me) this.emit("message", { message: "You need " + (key === "piety" ? "84 Prayer, 75 Attack, 75 Strength" : "77 Prayer")
+                + " and 70 Defence to use this prayer." });
             return;
         }
         actor.prayer = key;
         actor.quickActive = false;
         // Deactivating the previous prayer clears drainSkip when total drain drops to zero.
         actor.drainSkip = 0;
-        this.emit("prayer", { actor: actor.kind, key, sound: actor === this.me && sound ? (PRAYERS[key].sound ?? 2663) : -1 });
+        this.emit("prayer", { actor: actor.kind, key, sound: actor === this.me ? sound : SILENT });
     }
 
     performEmote(actor: Fighter, slot: number) {
@@ -1563,7 +1564,7 @@ export class BridLab implements Game {
                 if (!actor.levels.prayer) {
                     actor.prayerDrain = 0;
                     if (actor === this.me) this.emit("message", { message: "You have run out of prayer points, you must recharge at an altar." });
-                    this.pray(actor, "none", false);
+                    this.pray(actor, "none", SILENT);
                 }
             }
         }
@@ -1723,7 +1724,7 @@ export class BridLab implements Game {
             freezer: null, poisonDamage: 0, poisonTicks: 0, envenomed: false, recovers: {}, depletes: {} });
         if (this.presets[this.kit]) me.experience = experience;
         this.ringChanged(me, oldRing);
-        this.pray(me, "none", false);
+        this.pray(me, "none", SILENT);
         me.activeSpecial = null;
         this.sendEquipmentUpdates(me);
     }

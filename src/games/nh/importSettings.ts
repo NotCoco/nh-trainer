@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // What players set before all modes shared one client, carried over once under the names this client uses.
 import { resolveStyle } from "../../native/gear";
-import { prayerNames } from "../../native/hud";
+import { prayerKeys } from "../../native/hud";
 import type { Storage } from "../../native/storage";
 import type { HudGameArt, SpellArt } from "../../native/types";
 import { nhReadGameKeybindsFromStorage } from "../../ui/nhGameKeybinds";
@@ -44,7 +44,7 @@ export function importSettings(storage: Storage, { ancientSpells, lunarSpells }:
         [type, resolveStyle(weapon, style)])));
     const { ancient, lunar } = readStoredSpellbookOrders();
     storage.setData("bookOrder", {
-        prayer: positions(readStoredStringArray(NH_TRAINER_PRAYER_REORDER_ORDER_STORAGE_KEY), prayerNames),
+        prayer: positions(readStoredStringArray(NH_TRAINER_PRAYER_REORDER_ORDER_STORAGE_KEY), prayerKeys),
         spellsUnfiltered: spellWidgets(ancient, ancientSpells),
         lunarUnfiltered: spellWidgets(lunar, lunarSpells),
     });

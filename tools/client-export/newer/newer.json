@@ -1,0 +1,8 @@
+{
+    "sprites": {
+        "8595": {"offset": [0, 0], "size": [30, 30], "area": [0, 0, 29, 30]},
+        "8599": {"offset": [0, 0], "size": [30, 30], "area": [31, 0, 29, 30]}
+    },
+    "prayerBook": {"piety": {"enabled": 8595, "disabled": 8599}},
+    "sounds": [12645, 12646]
+}

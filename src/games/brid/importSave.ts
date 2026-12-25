@@ -26,7 +26,6 @@ interface PlayerSave {
 }
 
 const LEVELS = ["attack", "strength", "defence", "ranged", "prayer", "magic", "hitpoints"] as const;
-const ZEAL_CONFIG = 5454 << 16 | 1;
 /** The lab eats marlin and halibut where a save has their weaker cousins. */
 const FOOD = new Map([[catalog.ids.ANGLERFISH, catalog.ids.MARLIN], [catalog.ids.COOKED_KARAMBWAN, catalog.ids.HALIBUT]]);
 export const labFood = (id: number) => FOOD.get(id) ?? id;
@@ -75,7 +74,6 @@ export function applySave(game: BridLab, save: PlayerSave): string | null {
         const data = itemData(item);
         if (data && !catalog.items[id].stack) game.bankData[id] = [data];
     }
-    if (save.savedConfigs) game.me.zeal = game.options.zeal = Boolean(save.savedConfigs[ZEAL_CONFIG]);
     if (typeof save.breakVials === "boolean") game.options.breakVials = save.breakVials;
     const supported = (save.customPresets ?? []).filter(isSupported);
     const preset = supported.find(({ name }) => name.toLowerCase() === "brid") ?? supported[0];

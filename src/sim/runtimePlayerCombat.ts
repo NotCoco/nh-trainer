@@ -640,8 +640,8 @@ const runtimePlayerCombatVengeanceAnimationTicks = 6;
 const runtimePlayerCombatVengeanceCastSoundId = 2907;
 const runtimePlayerCombatDefaultVengeanceTrinketCharges = 0;
 export const runtimePlayerCombatIceBarrageFreezeTicks = 32;
-export const runtimePlayerCombatIceBlitzFreezeTicks = 25;
-export const runtimePlayerCombatFreezeBreakDistance = 12;
+export const runtimePlayerCombatIceBlitzFreezeTicks = 24;
+export const runtimePlayerCombatFreezeBreakDistance = 10;
 export const runtimePlayerCombatIceBarrageHitSpotanimId = 369;
 export const runtimePlayerCombatIceBlitzCastSpotanimId = 366;
 export const runtimePlayerCombatIceBlitzHitSpotanimId = 367;
@@ -2436,7 +2436,7 @@ function runtimePlayerCombatFreezeSourceWithinBreakDistance(
     return true;
   }
   // Source: Entity.isMovementBlocked() calls resetFreeze() when the freezer is not
-  // Position.isWithinDistance(..., false, 12); Position uses Chebyshev x/y distance.
+  // Position.isWithinDistance(..., false, 10), 10 being its range between two players; Position uses Chebyshev x/y distance.
   return runtimePlayerCombatDistance(frozenActor.tile, source.tile, tileScale) <= runtimePlayerCombatFreezeBreakDistance;
 }
 
@@ -2800,7 +2800,9 @@ function tryRuntimePlayerAttack(
       specialAttack
     });
   }
-  const zurielAncientSpellBoost = spell && runtimePlayerCombatActorHasEquipmentItem(attacker, 22647) ? 1.1 : 1;
+  // Source: IceBarrage.beforeHit() and IceBlitz.beforeHit(). The staff's magic damage is one of its bonuses.
+  const zurielIceSpellBoost =
+    (spell?.id === "ice-barrage" || spell?.id === "ice-blitz") && runtimePlayerCombatActorHasEquipmentItem(attacker, 22647) ? 1.1 : 1;
   const rollStyle = useWeaponSpecial ? specialAttack.rollStyle ?? profile.style : profile.style;
   const hitStyle = useWeaponSpecial ? specialAttack.damageStyle ?? profile.style : profile.style;
   const conflictionAccuracyRolls =
@@ -2823,8 +2825,8 @@ function tryRuntimePlayerAttack(
     defender,
     rollStyle,
     boltEffectRoll?.seed ?? seed,
-    useWeaponSpecial ? specialAttack.accuracyMultiplier : zurielAncientSpellBoost,
-    spell ? Math.trunc(spell.maxDamage * zurielAncientSpellBoost) : undefined,
+    useWeaponSpecial ? specialAttack.accuracyMultiplier : zurielIceSpellBoost,
+    spell?.maxDamage,
     (useWeaponSpecial ? specialAttack.damageMultiplier : 1) * (candidateBoltEffect?.damageMultiplier ?? 1),
     {
       accuracyRolls: conflictionAccuracyRolls,
@@ -3784,7 +3786,10 @@ export function runtimePlayerCombatDamageEstimate(
     defenderPrayers: defender.activePrayers,
     styles: [style],
     maxMagicDamage,
-    attackType: runtimePlayerCombatAttackTypeForWeapon(weaponIdForRuntimeActor(attacker), attacker.attackSetIndex).toLowerCase() as StyleEvInput["attackType"],
+    // Source: TargetSpell.cast() rolls every spell as ACCURATE, whatever style the staff is on.
+    attackType: style === "magic"
+      ? "accurate"
+      : runtimePlayerCombatAttackTypeForWeapon(weaponIdForRuntimeActor(attacker), attacker.attackSetIndex).toLowerCase() as StyleEvInput["attackType"],
     defenderAttackType: runtimePlayerCombatAttackTypeForWeapon(weaponIdForRuntimeActor(defender), defender.attackSetIndex).toLowerCase() as StyleEvInput["attackType"]
   })[0];
 }
@@ -3997,6 +4002,13 @@ function runtimePlayerCombatAttackTypeForWeapon(
   if (weaponId === "tentacle_whip" || weaponId === "abyssal_whip") {
     return index === 1 ? "CONTROLLED" : index === 3 ? "DEFENSIVE" : "ACCURATE";
   }
+  if (weaponId === "noxious_halberd") {
+    return index === 1 ? "AGGRESSIVE" : index === 3 ? "DEFENSIVE" : "CONTROLLED";
+  }
+  if (index === 2) {
+    // The third style: Smash with a godsword, Slash with the Voidwaker, Lunge with Vesta's longsword.
+    return weaponId === "vesta_longsword" ? "CONTROLLED" : "AGGRESSIVE";
+  }
   return index === 1 ? "AGGRESSIVE" : index === 3 ? "DEFENSIVE" : "ACCURATE";
 }
 
@@ -4039,6 +4051,10 @@ function runtimePlayerCombatStyleForWeapon(weaponId: NhWeaponId, attackSetIndex:
   }
   if (weaponId === "voidwaker") {
     return normalizeRuntimeAttackSetIndex(attackSetIndex) === 2 ? "slash" : "stab";
+  }
+  if (weaponId === "noxious_halberd") {
+    // Jab and Fend stab, Swipe slashes.
+    return normalizeRuntimeAttackSetIndex(attackSetIndex) === 1 ? "slash" : "stab";
   }
   if (weaponId === "vesta_longsword") {
     return normalizeRuntimeAttackSetIndex(attackSetIndex) === 2 ? "stab" : "slash";

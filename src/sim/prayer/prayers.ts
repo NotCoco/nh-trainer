@@ -97,7 +97,8 @@ export const prayerDefinitions: Readonly<Record<PrayerId, PrayerDefinition>> = {
   mystic_might: definePrayer("mystic_might", 45, 12, "magic", { magic: 0.15 }),
   eagle_eye: definePrayer("eagle_eye", 44, 12, "ranged", { rangedAttack: 0.15, rangedStrength: 0.15 }),
   chivalry: definePrayer("chivalry", 60, 24, "mixed", { attack: 0.15, strength: 0.18, defence: 0.2 }),
-  piety: definePrayer("piety", 70, 24, "mixed", { attack: 0.2, strength: 0.23, defence: 0.25 }),
+  // Zeal, which took Piety's place in October 2026. The trained opponents know that place as "piety".
+  piety: definePrayer("piety", 84, 24, "mixed", { attack: 0.25, strength: 0.28, defence: 0.25 }),
   rigour: definePrayer("rigour", 74, 24, "mixed", {
     rangedAttack: 0.2,
     rangedStrength: 0.23,

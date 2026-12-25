@@ -1,16 +1,19 @@
 // Packs what the client exporter wrote into the two files a page loads: the pieces every mode shares, and one map per scene.
 //
 //   node scripts/pack-client.mjs <export folder> --map <name>=<export folder> ... [--clear <name>=<export folder>] ...
+//   node scripts/pack-client.mjs --newer
 //
 // --clear names a second export of the same map with its trees left out, so a page can switch between the two.
+// --newer only adds what lies in tools/client-export/newer to the pack that is already there.
 // The exporter runs the real client's own code over the game cache; tools/client-export holds its source and settings.
 import { build } from "esbuild";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 const native = fileURLToPath(new URL("../src/native/", import.meta.url));
+const clientPack = join(native, "client.bin");
 const isMapFile = name => name.startsWith("scene/") || name.startsWith("ui/minimap");
 
 /** One exporter run. `file` only reads inside its folder. */
@@ -45,6 +48,36 @@ function writePack(path, bundle, files) {
     console.log(relative(process.cwd(), path), (packed.length / 1e6).toFixed(1) + " MB,", files.size, "files");
 }
 
+function readPack(path) {
+    const data = gunzipSync(readFileSync(path)), start = 4 + data.readUInt32LE(0);
+    const { bundle, files } = JSON.parse(data.subarray(4, start));
+    return { bundle, files: new Map(Object.entries(files).map(([name, [offset, length]]) =>
+        [name, data.subarray(start + offset, start + offset + length)])) };
+}
+
+/** Zeal's icons and sounds. The game got them after both caches the exporter reads. */
+function addNewer({ bundle: { hud, sounds }, files }) {
+    const read = name => readFileSync(new URL("../tools/client-export/newer/" + name, import.meta.url));
+    const newer = JSON.parse(read("newer.json")), icons = "ui/newer.png";
+    if (!hud.atlases.includes(icons)) hud.atlases.push(icons);
+    files.set(icons, read("icons.png"));
+    for (const [id, { offset, size, area }] of Object.entries(newer.sprites))
+        hud.sprites[id] = [{ offset, size, atlas: [hud.atlases.indexOf(icons), ...area] }];
+    Object.assign(hud.game.prayerBook, newer.prayerBook);
+    for (const id of newer.sounds) {
+        const file = "audio/" + id + ".wav", wave = read(id + ".wav");
+        files.set(file, wave);
+        sounds[id] = { file, sampleRate: wave.readUInt32LE(24), sampleCount: wave.readUInt32LE(40), loopStart: 0, loopEnd: 0 };
+    }
+}
+
+if (process.argv[2] === "--newer") {
+    const pack = readPack(clientPack);
+    addNewer(pack);
+    await checkComplete(pack.bundle);
+    writePack(clientPack, pack.bundle, pack.files);
+    process.exit();
+}
 const [clientFolder, ...options] = process.argv.slice(2);
 const maps = [], clear = new Map();
 for (let i = 0; i < options.length; i += 2) {
@@ -72,7 +105,7 @@ async function catalogOf(mode) {
     return import("data:text/javascript;base64," + Buffer.from(text).toString("base64"));
 }
 
-/** Stops when an item, weapon, spell or special attack of any mode has no picture, model, animation or sound in the pack. */
+/** Stops when an item, weapon, spell, prayer or special attack of any mode has no picture, model, animation or sound in the pack. */
 async function checkComplete({ hud, game, sounds }) {
     const missing = new Set();
     const need = (kind, table, ids) => {
@@ -80,7 +113,7 @@ async function checkComplete({ hud, game, sounds }) {
     };
     const RING = 12, AMMO = 13, WORN = 512;
     for (const mode of ["brid", "nh"]) {
-        const { catalog, SPECIALS } = await catalogOf(mode);
+        const { catalog, SPECIALS, PRAYER_RULES } = await catalogOf(mode);
         const items = Object.entries(catalog.items).map(([id, item]) => ({ id: Number(id), ...item }));
         const spells = Object.values(catalog.spells);
         const specials = Object.values(catalog.specials ?? SPECIALS);
@@ -94,13 +127,18 @@ async function checkComplete({ hud, game, sounds }) {
         need("graphic", game.effects, [...spells.flatMap(({ impact, castGraphics, projectile }) => [impact, castGraphics?.[0], projectile?.[0]]),
             ...specials.map(({ effect }) => effect)]);
         need("sound", sounds, [...items.map(({ equipSound }) => equipSound), ...spells.flatMap(({ castSound, hitSound }) => [castSound, hitSound])]);
+        for (const [key, { sound, offSound }] of Object.entries(catalog.prayerSetup ?? PRAYER_RULES)) {
+            need("sound", sounds, [sound, offSound]);
+            need("prayer icon", hud.sprites, Object.values(hud.game.prayerBook[key]));
+        }
     }
     if (missing.size) throw new Error("The export is missing " + [...missing].join(", "));
 }
 
 const client = openExport(clientFolder);
-await checkComplete(client.bundle);
 const shared = { bundle: client.bundle, files: new Map(client.names.filter(name => !isMapFile(name)).map(name => [name, client.file(name)])) };
+addNewer(shared);
+await checkComplete(shared.bundle);
 
 for (const [name, folder] of maps) {
     const map = openExport(folder);
@@ -121,4 +159,4 @@ for (const { navigation } of [shared.bundle.hud.game, shared.bundle.hud.resizabl
     delete navigation.minimap.mapFile;
 }
 const { scene, files, ...bundle } = shared.bundle;
-writePack(join(native, "client.bin"), bundle, shared.files);
+writePack(clientPack, bundle, shared.files);

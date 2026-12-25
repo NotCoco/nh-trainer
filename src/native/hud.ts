@@ -14,7 +14,9 @@ export const prayerNames = ["Thick Skin", "Burst of Strength", "Clarity of Thoug
     "Rock Skin", "Superhuman Strength", "Improved Reflexes", "Rapid Restore", "Rapid Heal",
     "Protect Item", "Hawk Eye", "Mystic Lore", "Steel Skin", "Ultimate Strength",
     "Incredible Reflexes", "Protect from Magic", "Protect from Missiles", "Protect from Melee", "Eagle Eye",
-    "Mystic Might", "Retribution", "Redemption", "Smite", "Preserve", "Chivalry", "Piety", "Rigour", "Augury"];
+    "Mystic Might", "Retribution", "Redemption", "Smite", "Preserve", "Chivalry", "Zeal", "Rigour", "Augury"];
+/** What the rules and the saved settings call them. Zeal kept the name of Piety, whose place it took. */
+export const prayerKeys = prayerNames.map(name => name === "Zeal" ? "piety" : name.toLowerCase());
 const prayerWidgets = [5,6,7,23,24,8,9,10,11,12,13,25,26,14,15,16,17,18,19,27,28,20,21,22,33,29,30,31,32];
 const spellFilters: [key: string, label: string][] = [ ["Combat", "Show Combat spells"], ["Teleport", "Show Teleport spells"],
     ["Utility", "Show Utility spells"], ["level", "Show spells you lack the Magic level to cast"],
@@ -734,14 +736,14 @@ export async function createHud({ canvas, assets, catalog, clientScale, mode: cr
             const locations = positions(541, boxes, prayerWidgets, boxes["541:4"],
                 index => rect(boxes["541:4"], index % 5 * 37, Math.floor(index / 5) * 37, 34, 34));
             order(state, "prayer", prayerNames.map((_, i) => i)).forEach((index, slot) => {
-                const label = prayerNames[index], key = label.toLowerCase();
+                const label = prayerNames[index], key = prayerKeys[index];
                 add(locations[slot], (state.editing.prayer ? "Reorder " : game.prayerHighlighted(key)
                     ? "Deactivate " : "Activate ") + label, { type: "prayer", key, index });
             });
         } else if (tab === "quick") {
             const grid = boxes["77:4"] ?? [551,214,182,222];
             prayerNames.forEach((label, index) => add(rect(grid, index % 5 * 36, Math.floor(index / 5) * 36, 34, 34),
-                "Toggle " + label, { type: "choosePrayer", key: label.toLowerCase(), index }));
+                "Toggle " + label, { type: "choosePrayer", key: prayerKeys[index], index }));
             add(boxes["77:5"] ?? [553,437,176,23], "Done", { type: "finishQuick" });
         } else if (tab === "spells" && boxes["218:1"]) {
             const parent = boxes["218:1"];

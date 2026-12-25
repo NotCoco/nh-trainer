@@ -2502,7 +2502,7 @@ let wandAttack = createState(12, {
 wandAttack = requestLocalAttack(wandAttack);
 const wandAttackResult = advance(wandAttack);
 const wandAttackEvent = wandAttackResult.state.events.find((event) => event.kind === "attack");
-assert(wandAttackEvent?.style === "slash", "Staff of the Dead default Attack should dispatch its source melee style, not a spell");
+assert(wandAttackEvent?.style === "crush", "Staff of the Dead default Attack should dispatch its source melee style, not a spell");
 assert(wandAttackEvent?.sequenceName === "wand_attack", "Staff of the Dead default Attack should use source WAND staff bash animation 393 instead of whip fallback");
 assert(wandAttackEvent?.projectile === undefined, "Staff of the Dead default Attack should not emit an Ice Barrage projectile");
 assert(JSON.stringify(wandAttackEvent?.soundIds) === JSON.stringify([2555]), `Staff of the Dead default Attack should emit source attack sound 2555: ${JSON.stringify(wandAttackEvent)}`);
@@ -5301,7 +5301,7 @@ assert(
 
 let distantFreezeBreak = createState(44, {
   localTile: { x: 0, z: 0 },
-  opponentTile: { x: 13, z: 0 },
+  opponentTile: { x: 11, z: 0 },
   localLoadoutId: "kodai-robes",
   opponentLoadoutId: "acb-hides"
 });
@@ -5309,12 +5309,12 @@ distantFreezeBreak = freezeActor(distantFreezeBreak, "opponent", distantFreezeBr
 const distantFreezeBreakResult = advance(distantFreezeBreak);
 assert(
   !entityLocks.isFrozen(distantFreezeBreakResult.state.actors.opponent.locks, distantFreezeBreakResult.state.tick),
-  "freeze should reset once the freezer is outside Nh' distance-12 break range"
+  "freeze should reset once the freezer is outside Nh' distance-10 break range between players"
 );
 
 let inRangeFreezeHeld = createState(45, {
   localTile: { x: 0, z: 0 },
-  opponentTile: { x: 12, z: 0 },
+  opponentTile: { x: 10, z: 0 },
   localLoadoutId: "kodai-robes",
   opponentLoadoutId: "acb-hides"
 });
@@ -5322,7 +5322,7 @@ inRangeFreezeHeld = freezeActor(inRangeFreezeHeld, "opponent", inRangeFreezeHeld
 const inRangeFreezeHeldResult = advance(inRangeFreezeHeld);
 assert(
   entityLocks.isFrozen(inRangeFreezeHeldResult.state.actors.opponent.locks, inRangeFreezeHeldResult.state.tick),
-  "freeze should remain while the freezer is still inside Nh' inclusive distance-12 break range"
+  "freeze should remain while the freezer is still inside Nh' inclusive distance-10 break range"
 );
 
 let preMovementFreeze = createState(43, {

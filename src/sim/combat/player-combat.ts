@@ -75,7 +75,7 @@ export const nhWeaponProfiles: Readonly<
   },
   staff_of_the_dead: {
     id: "staff_of_the_dead",
-    style: "slash",
+    style: "crush",
     cooldownTicks: 4,
     attackRange: 1,
     hasVisibleSpecBar: true

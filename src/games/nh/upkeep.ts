@@ -2,29 +2,37 @@
 // What passing time does to a fighter: levels drift back to normal, and praying costs points. As on the server.
 import type { RuntimePlayerCombatActorState as Rules } from "../../sim";
 
-const RETURN_TICKS = 50, FADE_TICKS = 100;
+const RETURN_TICKS = 50, FADE_TICKS = 100, PRESERVED_TICKS = 120;
 const STATS = ["attack", "strength", "defence", "ranged", "magic"] as const;
 
 /** Drained levels come back one at a time and boosts wear off, slower. Any other change to a level starts its wait again. */
 export class Recovery {
     private readonly level: Record<string, number> = {};
     private readonly waited: Record<string, number> = {};
+    /** The whole wait for the next hitpoint, in ticks. */
+    private healTicks = RETURN_TICKS;
 
-    tick({ levels, fixedLevels, hitpoints, maxHitpoints }: Rules): Pick<Rules, "levels" | "hitpoints"> {
+    /** Preserve holds boosts longer. Rapid Restore halves both waits, but not for hitpoints: Rapid Heal brings those back twice as fast. */
+    tick({ levels, fixedLevels, hitpoints, maxHitpoints, activePrayers }: Rules): Pick<Rules, "levels" | "hitpoints"> {
+        const fade = activePrayers.includes("preserve") ? PRESERVED_TICKS : FADE_TICKS;
+        const speed = activePrayers.includes("rapid_restore") ? 2 : 1, healSpeed = activePrayers.includes("rapid_heal") ? 2 : 1;
         const next = { ...levels };
-        for (const stat of STATS) next[stat] = this.step(stat, levels[stat], fixedLevels[stat]);
-        return { levels: next, hitpoints: this.step("hitpoints", hitpoints, maxHitpoints) };
+        for (const stat of STATS) {
+            next[stat] = this.step(stat, levels[stat], fixedLevels[stat], (levels[stat] < fixedLevels[stat] ? RETURN_TICKS : fade) / speed);
+        }
+        this.healTicks = hitpoints < maxHitpoints ? RETURN_TICKS / healSpeed : fade;
+        return { levels: next, hitpoints: this.step("hitpoints", hitpoints, maxHitpoints, this.healTicks) };
     }
 
     /** How much of the wait for the next hitpoint is over, from 0 to 1. */
     healing(hitpoints: number, full: number): number {
-        return hitpoints === full ? 0 : (this.waited.hitpoints ?? 0) / (hitpoints < full ? RETURN_TICKS : FADE_TICKS);
+        return hitpoints === full ? 0 : Math.min(1, (this.waited.hitpoints ?? 0) / this.healTicks);
     }
 
-    private step(stat: string, level: number, normal: number): number {
+    private step(stat: string, level: number, normal: number, wait: number): number {
         let next = level;
         if (level !== this.level[stat]) this.waited[stat] = 0;
-        if (level !== normal && ++this.waited[stat] >= (level < normal ? RETURN_TICKS : FADE_TICKS)) {
+        if (level !== normal && ++this.waited[stat] >= wait) {
             next += Math.sign(normal - level);
             this.waited[stat] = 0;
         }

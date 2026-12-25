@@ -3,6 +3,7 @@ import type { Route, Routing } from "../../native/routing";
 import type { Actor, AttackStyle, AttackType, Catalog, CombatSpell, GameEvent, GroundItem, ItemData, ProjectileInfo,
     Skill, Spellbook, Stat, Tile, WeaponSet } from "../../native/types";
 import type { Belongings } from "../belongings";
+import type { PrayerRule } from "../prayers";
 import type { Walker } from "../walking";
 import type { PrayerBoost } from "./rules";
 
@@ -58,8 +59,8 @@ export interface BridCatalog extends Omit<Catalog, "specialCost" | "pouches" | "
     runeOrder: number[];
     runePouchCapacity: number;
     drillSets: Record<string, number[]>;
-    prayer: Record<Exclude<CombatPrayer, "none">, PrayerBoost & { sound: number; drain: number }>;
-    prayerSetup: Record<string, { level: number; defence: number; disallowed: string[] }>;
+    prayer: Record<Exclude<CombatPrayer, "none">, PrayerBoost & { drain: number }>;
+    prayerSetup: Record<string, PrayerRule>;
     specials: Record<number, Required<Effect>>;
     bankTablet: { id: number; destination: Tile; vanishAfter: number; arriveAfter: number;
         breaking: Effect & { animationDelay: number; soundDelay: number }; vanishing: Effect };
@@ -173,7 +174,6 @@ export interface Fighter extends Actor, Belongings, Walker {
     quickActive?: boolean;
     prayerDrain: number;
     drainSkip: number;
-    zeal?: boolean;
     // Moving
     atHome?: boolean;
     interaction?: Interaction | null;
@@ -221,8 +221,6 @@ export interface BridOptions {
     blueShield?: boolean;
     botBlueShield?: boolean;
     breakVials?: boolean;
-    /** Zeal adds 0.05 to Piety's attack and strength boosts. */
-    zeal?: boolean;
     emoteDelay?: (animation: number) => number;
 }
 

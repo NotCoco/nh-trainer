@@ -3,6 +3,12 @@ export const UPDATES: readonly { readonly date: string; readonly changes: readon
   {
     date: "December 25, 2026",
     changes: [
+      "Zeal, the prayer that came to the game in October 2026, takes Piety's place in all four fights, for you and your opponent: 25% attack, 28% strength and 25% defence for the same drain.",
+      "Noxious halberd: Jab and Fend now stab and Swipe slashes, as in the game. Swipe has the big hits, and your DMM opponent always uses it.",
+      "In NH stake, DMM and Risk Fight, melee and magic no longer land more often than they should, for you or your opponent. Defensive attack styles now raise your defence.",
+      "Zuriel's staff makes ice spells 10% more accurate and no longer adds extra damage on top of its own bonus. The Staff of the dead now crushes.",
+      "Ice Blitz holds one tick less, and ice lets go once you are more than 10 tiles from whoever cast it.",
+      "Preserve, Rapid Restore and Rapid Heal now do their work in NH stake, DMM and Risk Fight.",
       "NH stake, DMM and Risk Fight now run on the same client as Brid Lab, with its picture, walking, clicks and prayers.",
       "Items have the size they have in the game, and everything is drawn at your screen's own resolution, so nothing looks zoomed in or blurry.",
       "Choose your fight in a new window, where Start lights up once your opponent is ready. Right-click your opponent to see what they carry, and save your own setup in the journal tab.",

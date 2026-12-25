@@ -50,7 +50,8 @@ export function verifyRiskFightPressure() {
   assert.equal(eating.stats.healingReadyTicks[0], 1);
   assert.equal(eating.stats.missedAttackTicks[0], 1);
   eating.step([[0, 0], [0, 0]]);
-  assert.equal(eating.stats.missedAttackTicks[0], 1, "food-imposed cooldown charged an extra missed attack");
+  // Food only delays a weapon that is still recovering (Combat.delayAttackForFood), so this one stayed ready.
+  assert.equal(eating.stats.missedAttackTicks[0], 2, "eating with a ready weapon should not delay the next attack");
   const idle = new BrowserRiskFight({ seed: 25_700_003, startDistance: 1, maxTicks: 30 });
   while (!idle.done) idle.step([[0, 0], [0, 0]]);
   assert.equal(idle.report.pressureReward[0], 0);

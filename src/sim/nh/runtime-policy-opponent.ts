@@ -634,7 +634,7 @@ export function applyRuntimeOpponentPolicyAction(input: {
     // ICE_BARRAGE_AUTOCAST_SLOT) before attackTarget(opponent).
     state = setRuntimePlayerCombatAutocast(state, "opponent", "ice-barrage");
   }
-  state = runtimePolicySyncRangedAttackMode(state, effectiveAction, context);
+  state = runtimePolicySyncAttackMode(state, effectiveAction, context);
   const contextAfterSupply = runtimePolicyContextWithSelfActor(
     context,
     state.actors.opponent,
@@ -4902,9 +4902,10 @@ function runtimePolicyActorRewardSnapshot(
   let windowCursor = 0;
   let total = 0;
   let latest = emptyRuntimePolicyRewardTick();
+  const summaries = runtimePolicyActorRewardEventSummaries(events, actorId);
 
   for (let tick = firstTick; tick <= upToTick; tick += 1) {
-    const summary = runtimePolicyActorRewardEventSummary(events, actorId, tick);
+    const summary = summaries.get(tick) ?? emptyRuntimePolicyRewardEventSummary;
     damageTotal -= damageWindow[windowCursor];
     takenTotal -= takenWindow[windowCursor];
     damageWindow[windowCursor] = summary.damageDealt;
@@ -4962,55 +4963,47 @@ function runtimePolicyRewardFirstTick(
   return Number.isFinite(firstTick) ? firstTick : null;
 }
 
-function runtimePolicyActorRewardEventSummary(
+const emptyRuntimePolicyRewardEventSummary = {
+  damageDealt: 0,
+  damageTaken: 0,
+  healed: 0,
+  policyReward: 0,
+  killBonus: 0,
+  deathPenalty: 0
+};
+
+/** What happened in each tick, in one pass. Searching the whole fight once per tick made long fights slower and slower. */
+function runtimePolicyActorRewardEventSummaries(
   events: readonly RuntimePlayerCombatEvent[],
-  actorId: RuntimeActorId,
-  tick: number
-): {
-  readonly damageDealt: number;
-  readonly damageTaken: number;
-  readonly healed: number;
-  readonly policyReward: number;
-  readonly killBonus: number;
-  readonly deathPenalty: number;
-} {
-  let damageDealt = 0;
-  let damageTaken = 0;
-  let healed = 0;
-  let policyReward = 0;
-  let killBonus = 0;
-  let deathPenalty = 0;
+  actorId: RuntimeActorId
+): ReadonlyMap<number, Readonly<typeof emptyRuntimePolicyRewardEventSummary>> {
+  const summaries = new Map<number, typeof emptyRuntimePolicyRewardEventSummary>();
   for (const event of events) {
-    if (event.tick !== tick) {
-      continue;
+    let summary = summaries.get(event.tick);
+    if (!summary) {
+      summary = { ...emptyRuntimePolicyRewardEventSummary };
+      summaries.set(event.tick, summary);
     }
     if (event.kind === "hitsplat") {
       if (event.attackerId === actorId) {
-        damageDealt += event.damage;
+        summary.damageDealt += event.damage;
       }
       if (event.targetActorId === actorId) {
-        damageTaken += event.damage;
+        summary.damageTaken += event.damage;
       }
     } else if (event.kind === "supply" && event.actorId === actorId) {
-      healed += event.healed;
+      summary.healed += event.healed;
     } else if (event.kind === "death") {
       if (event.actorId === actorId) {
-        deathPenalty += runtimePolicyRewardDeathPenalty;
+        summary.deathPenalty += runtimePolicyRewardDeathPenalty;
       } else {
-        killBonus += runtimePolicyRewardKillBonus;
+        summary.killBonus += runtimePolicyRewardKillBonus;
       }
     } else if (event.kind === "policy-reward" && event.actorId === actorId) {
-      policyReward += event.reward;
+      summary.policyReward += event.reward;
     }
   }
-  return {
-    damageDealt,
-    damageTaken,
-    healed,
-    policyReward,
-    killBonus,
-    deathPenalty
-  };
+  return summaries;
 }
 
 function runtimePolicyRewardEventRelevantToActor(
@@ -6679,15 +6672,22 @@ function runtimePolicyMovementIsDirectional(movement: NhMovementIntent): boolean
   return movement.startsWith("move_") || (movement.startsWith("step_") && movement !== "step_out");
 }
 
-function runtimePolicySyncRangedAttackMode(
+function runtimePolicySyncAttackMode(
   state: RuntimePlayerCombatState,
   action: NhPolicyAction,
   context: NhDuelControllerContext
 ): RuntimePlayerCombatState {
+  const actor = state.actors.opponent;
+  if (action.offenceStyle === "melee") {
+    // Source: NhStakerBot.syncAttackMode() always swipes with the Noxious halberd.
+    // Every other melee weapon keeps the style position it already has.
+    return nhGearProfileWeaponIdForEquipment(actor.equipment) === "noxious_halberd"
+      ? setRuntimePlayerCombatAttackSet(state, "opponent", 1)
+      : state;
+  }
   if (action.offenceStyle !== "ranged") {
     return state;
   }
-  const actor = state.actors.opponent;
   const attackSetIndex = runtimePolicyPreferredRangedAttackSetIndex(actor, context);
   return setRuntimePlayerCombatAttackSet(state, "opponent", attackSetIndex);
 }
@@ -7135,6 +7135,10 @@ function runtimePolicyCanActivatePreferredOffencePrayer(
 ): boolean {
   const definition = prayerDefinitions[prayer];
   if (actor.maxPrayerPoints < definition.level) {
+    return false;
+  }
+  if (prayer === "piety" && Math.min(actor.fixedLevels.attack, actor.fixedLevels.strength) < 75) {
+    // Zeal, in Piety's place, also takes 75 Attack and 75 Strength.
     return false;
   }
   if (prayer === "piety" || prayer === "rigour" || prayer === "augury") {

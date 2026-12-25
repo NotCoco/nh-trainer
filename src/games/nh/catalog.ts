@@ -4,6 +4,7 @@ import type { AttackStyle, AttackType, Catalog, CombatSpell, ItemInfo, SpellInfo
 import weaponTypes from "../../generated/weapon-types.json";
 import type { RuntimePlayerCombatSpecialAttackId, RuntimePlayerCombatSpellId } from "../../sim";
 import shared from "../brid/catalog.json";
+import type { PrayerRule } from "../prayers";
 import items from "./items.json";
 
 interface WeaponType {
@@ -71,10 +72,5 @@ export const catalog = {
     otherSpellMessage: "Use Blood or Ice Blitz or Barrage here.",
 } satisfies Catalog;
 
-export interface PrayerRule {
-    level: number;
-    defence: number;
-    disallowed: string[];
-}
 export const PRAYER_RULES = shared.prayerSetup as Record<string, PrayerRule>;
 export const RUNE_SUPPLY = shared.playerRunes as Record<number, number>;
