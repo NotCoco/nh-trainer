@@ -62,7 +62,9 @@ function start(client: Client, view: FightView, { openBridLab, fight, side }: Tr
     const setups = Object.fromEntries(FIGHTS.map(id => [id, new FightSetup(id)])) as Record<FightId, FightSetup>;
     Object.assign(setups.dmm.options, storage.data("dmmOptions"));
     Object.assign(setups.dmm.speeds, storage.data("attackSpeeds"));
-    const last = setups[fight ?? storage.get("fight", "") as FightId] as FightSetup | undefined;
+    // The first client did not save your fight. It opened with NH stake, and saved its keys on every visit.
+    const known = storage.get("gameKeybinds.v1", "") ? FIGHTS[0] : "";
+    const last = setups[fight ?? storage.get("fight", known) as FightId] as FightSetup | undefined;
     let fought = false, settledAt = 0;
     const game = new NhGame({
         setup: last ?? setups[FIGHTS[0]], attackStyles: storage.data<Record<string, number>>("attackStyles"),
