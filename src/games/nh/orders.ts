@@ -83,12 +83,14 @@ const orders: Record<string, Order> = {
         me.errand = null;
         me.path = [];
         me.ctrlRun = Boolean(run);
+        me.pursuit = spell || !game.maulReady ? "attack" : "maul";
         game.apply(state => spell ? requestRuntimePlayerCombatSpell(state, ME, BOT, SPELL_IDS[spell]) : requestRuntimePlayerCombatAttack(state, ME, BOT));
         game.emit("targetOverlay", { actor: "bot" });
     },
     itemOnItem(game, { from, to, fromId, toId }) {
         const { me } = game, { inventory } = me;
         if (from === to || inventory[from] !== fromId || inventory[to] !== toId) return;
+        game.dropTarget();
         const stored = catalog.pouches.has(toId) ? from : catalog.pouches.has(fromId) ? to : -1;
         const message = stored >= 0 ? storeRunes(catalog, me, stored, { slots: me.runeSlots.length, capacity: POUCH_CAPACITY }) : pour(catalog, me, from, to) ?? "Nothing interesting happens.";
         if (message) game.say(message);
@@ -134,10 +136,21 @@ const orders: Record<string, Order> = {
         if (!cast) return game.say(VENGEANCE_REFUSED[reason!]);
         game.apply(() => state);
         game.pay(spell);
-        setOut(game);
+        // It stops your feet for a moment, not your attack.
+        me.errand = null;
+        me.path = [];
         game.emit("xp", { skill: "magic", amount: VENGEANCE_XP });
     },
-    spec(game) { game.apply(state => toggleRuntimePlayerCombatSpecial(state, ME).state); },
+    /** With a granite maul, one or three clicks go back after whoever you were attacking. Two only prepare it. */
+    spec(game) {
+        const { me } = game, sent = me.pursuit === "sent";
+        game.apply(state => toggleRuntimePlayerCombatSpecial(state, ME).state);
+        if (sent) {
+            me.path = [];
+            game.dropTarget(true);
+        }
+        if (me.pursuit) me.pursuit = game.maulReady ? "maul" : "attack";
+    },
     autocast(game, { defensive }) {
         if (!game.canAutocast(game.me)) return game.say("Your staff can't autocast with that spellbook.");
         game.me.defensiveCast = defensive;
@@ -181,7 +194,7 @@ function breakOff({ me }: NhGame): void {
 function putOn(game: NhGame, slot: number, pressTime?: number): void {
     const { me } = game, id = me.inventory[slot], item = catalog.items[id], weapon = me.equipment[WEAPON];
     breakOff(game);
-    game.dropTarget();
+    game.dropTarget(true);
     if (!hasRoomToWear(catalog, me, item)) return game.say("You need a free slot for the gear you are removing.");
     wear(catalog, me, slot);
     if (me.equipment[WEAPON] !== weapon) game.rearm();
@@ -196,6 +209,7 @@ function consume(game: NhGame, slot: number): void {
     if (!consumed) return;
     breakOff(game);
     game.apply(() => state);
+    game.dropTarget();
     const doses = potionDoses(catalog, id), name = consumableDefinitions[supply].label.toLowerCase();
     me.inventory[slot] = doses ? doses[doses.indexOf(id) + 1] ?? (game.breakVials ? -1 : VIAL) : LEFTOVERS[id] ?? -1;
     me.inventoryData[slot] = null;

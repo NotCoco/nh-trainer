@@ -12,6 +12,15 @@ export interface TargetRoute {
     reachable: boolean;
     finish: Tile;
 }
+/**
+ * Whether a fighter is still after the other one. An attack stands until the next order. Gear takes the target away, but
+ * a granite maul with its special attack selected goes back after it.
+ *   null      the last order was something else
+ *   "attack"  the last order was to attack
+ *   "maul"    and the maul's special attack was selected for it
+ *   "sent"    which has gone back after the target
+ */
+export type Pursuit = null | "attack" | "maul" | "sent";
 export interface Walker extends Tile {
     /** Corners still to walk to, and the tiles covered in this tick. */
     path: Tile[];
@@ -22,6 +31,7 @@ export interface Walker extends Tile {
     /** Has had its turn in this tick. */
     processed: boolean;
     targetRoute: TargetRoute | null;
+    pursuit: Pursuit;
     /** The tile someone following this fighter walks to, and the one before it. */
     followTile?: Tile;
     lastFollowTile?: Tile;
@@ -31,6 +41,7 @@ export interface Walker extends Tile {
 const FOLLOW_LIMIT = 14;
 
 export const sameTile = (a: Tile, b: Tile): boolean => a.x === b.x && a.y === b.y;
+export const adjacent = (a: Tile, b: Tile): boolean => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
 export const distance = (a: Tile, b: Tile): number => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 /** From how far the other tile lies behind: south is 0, and it turns clockwise. */
 const heading = (dx: number, dy: number): number => Math.round(Math.atan2(dx, dy) * 1024 / Math.PI) & 2047;

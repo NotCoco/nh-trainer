@@ -6,7 +6,7 @@ import type { Routing } from "../../native/routing";
 import type { Actor, EventDetails, Game, GameEvent, GameInput, ItemData, SpellInfo, Tile } from "../../native/types";
 import type { RuntimeActorId } from "../../render/runtimeScene";
 import { advanceRuntimePlayerCombat, applyRuntimePlayerCombatPreMovementHits, canAttack, createRuntimePlayerCombatState,
-    flipRuntimePlayerCombatProcessOrder, requestRuntimePlayerCombatAttack, resetRuntimePlayerCombatActorTarget,
+    flipRuntimePlayerCombatProcessOrder, graniteMaulSpecEnergyCost, requestRuntimePlayerCombatAttack, resetRuntimePlayerCombatActorTarget,
     runtimePlayerCombatProcessOrderForTick, runtimePlayerCombatTargetRouteProfile, setRuntimePlayerCombatAttackSet,
     setRuntimePlayerCombatLoadout, setRuntimePlayerCombatPrayers, syncRuntimePlayerCombatStateToInput, type PrayerId,
     type RuntimePlayerCombatActorState, type RuntimePlayerCombatState } from "../../sim";
@@ -18,7 +18,7 @@ import { runtimeCombatActorRespawnedForFreshFightReset, runtimePlayerCombatState
 import { runtimeRecoilRingsRemaining, runtimeSuppliesFromInventorySlots,
     runtimeVengeanceTrinketChargesFromInventorySlots } from "../../ui/runtimeSetupPresets";
 import { RING, addItem, hasRoomToWear, payRunes } from "../belongings";
-import { face, fetch, follow, pursue, sameTile, walk } from "../walking";
+import { adjacent, face, fetch, follow, pursue, sameTile, walk, type Pursuit } from "../walking";
 import { START, TILE_UNITS, fightable, inReach, toTile, toUnits } from "./arena";
 import { PRAYER_RULES, SPELL_KEYS, catalog } from "./catalog";
 import { showFight } from "./events";
@@ -118,6 +118,7 @@ export class NhGame implements Game {
             fighter.followTile = fighter.lastFollowTile = undefined;
             fighter.faceUntil = fighter.emoteUntil = 0;
             fighter.retaliateAt = Infinity;
+            fighter.pursuit = null;
             this.outfit(fighter, kits[fighter.kind]);
         }
         const mine = this.supplies("me"), theirs = this.supplies("bot");
@@ -295,7 +296,32 @@ export class NhGame implements Game {
         this.state = { ...this.state, actors: { ...actors, [id]: { ...actors[id], ...details } } };
     }
 
-    dropTarget(): void { this.apply(state => resetRuntimePlayerCombatActorTarget(state, RULE_IDS.me)); }
+    /** Let go of the opponent. After a change of gear you are still after them. */
+    dropTarget(stillAfter = false): void {
+        if (!stillAfter) this.me.pursuit = null;
+        this.apply(state => resetRuntimePlayerCombatActorTarget(state, RULE_IDS.me));
+    }
+
+    private goFor(pursuit: Pursuit = this.maulReady ? "maul" : "attack"): void {
+        this.me.pursuit = pursuit;
+        this.apply(state => requestRuntimePlayerCombatAttack(state, RULE_IDS.me, RULE_IDS.bot));
+    }
+
+    /** A granite maul's special attack is selected, with the energy for it. */
+    get maulReady(): boolean {
+        const { specialActive, gmaul } = this.me.rules;
+        return specialActive && gmaul.queuedSpecs > 0 && gmaul.specialEnergy >= graniteMaulSpecEnergyCost;
+    }
+
+    /** A granite maul's special attack goes back after whoever you were attacking. */
+    private seekWithMaul(): void {
+        const { me, bot } = this, { pursuit, rules: { gmaul, gmaulRecentAttack } } = me;
+        if (gmaul.homingPending) this.change("me", { gmaul: { ...gmaul, homingPending: false } });
+        if (me.target || bot.dead || !this.compatible(me, bot)) return;
+        if (this.maulReady && (pursuit === "maul" || pursuit === "sent")) this.goFor("sent");
+        // Whatever you did since your last hit, the server finds a target right next to you for five ticks. It looks once per click.
+        else if (gmaul.homingPending && gmaulRecentAttack && this.tick - gmaulRecentAttack.tick <= 5 && adjacent(me, bot)) this.goFor();
+    }
 
     pray(prayers: readonly PrayerId[]): void {
         this.apply(state => setRuntimePlayerCombatPrayers(state, RULE_IDS.me, prayers));
@@ -427,8 +453,9 @@ export class NhGame implements Game {
         if (fighter.dead) return false;
         if (this.tick >= fighter.retaliateAt) {
             fighter.retaliateAt = Infinity;
-            if (this.compatible(fighter, other)) this.apply(state => requestRuntimePlayerCombatAttack(state, RULE_IDS.me, RULE_IDS.bot));
+            if (this.compatible(fighter, other)) this.goFor();
         }
+        if (yours) this.seekWithMaul();
         if (steps) walk(routes, fighter, other, tile => !this.state.riskFight || !sameTile(tile, other));
         if (!fighter.walk.length) {
             if (fighter.target && !other.dead) pursue(routes, fighter, other, this.range(fighter), held);
@@ -484,6 +511,7 @@ export class NhGame implements Game {
         const { me } = this, { actor, spell, style } = details;
         if (type === "launch") {
             this.lastCombat = this.tick;
+            if (actor === "me" && me.pursuit !== "maul") me.pursuit = "attack";
             if (actor === "me" && spell) this.pay(catalog.spells[spell]);
         } else if (type === "impact") {
             if (actor === "me" && style && me.retaliate && !me.target && !me.path.length && me.retaliateAt === Infinity) me.retaliateAt = this.tick + 1;

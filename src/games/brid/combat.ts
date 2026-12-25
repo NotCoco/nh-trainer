@@ -5,7 +5,7 @@ import type { Routing } from "../../native/routing";
 import type { AttackStyle, AttackType, Game, GameEvent, GameInput, ItemData, ProjectileInfo, SpellInfo, Stat, Tile } from "../../native/types";
 import { RING, SHIELD, WEAPON, addItem, hasRoomToWear, payRunes, potionDoses, pour, removeItem, storeRunes, swapSlots, takeOff, wear,
     withdrawRunes } from "../belongings";
-import { distance, face, fetch, follow, pursue, sameTile, walk } from "../walking";
+import { adjacent, distance, face, fetch, follow, pursue, sameTile, walk } from "../walking";
 import { catalog } from "./catalog";
 import { BridBrain } from "./opponent";
 import { BONUS, BONUSES, attackRoll, defenceRoll, hitChance, maxHit } from "./rules";
@@ -52,7 +52,6 @@ const DRILL_LENGTHS = catalog.bridge.drills;
 
 const isCombatPrayer = (key: string): key is CombatPrayer => Object.hasOwn(PRAYERS, key);
 
-const adjacent = (a: Tile, b: Tile) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
 type Stance = Pick<Fighter, "combatWeaponId" | "style">;
 const setSlot = (set: { child: number }) => Math.floor(set.child / 4);
 const combatWeapon = (actor: Pick<Fighter, "combatWeaponId">) => weapons[items[actor.combatWeaponId]?.weapon ?? "UNARMED"];
@@ -97,7 +96,7 @@ function newActor(kind: "me" | "bot", tile: Tile, kit: Kit, staff: number): Figh
         shieldTick: -Infinity, shieldReady: 0, shieldReplaced: kit.shieldReplaced,
         poisonDamage: 0, poisonTicks: 0, recovers: {}, depletes: {},
         lastAttackTick: -Infinity, lastDefendTick: -Infinity, lastWeapon: -1, recoil: 40,
-        processed: false, targetRoute: null, pid: 0, pidUntil: 0, pendingHits: [],
+        processed: false, targetRoute: null, pursuit: null, pid: 0, pidUntil: 0, pendingHits: [],
     };
     for (const stat of STATS) actor.levels[stat] = actor.base[stat];
     actor.hp = actor.base.hp;
@@ -442,9 +441,8 @@ export class BridLab implements Game {
                 if (this.equip(actor, action.slot, action.pressTime)) {
                     if (actor.following) actor.path = [];
                     actor.following = null;
-                    // A switch drops the selected target. A maul already clicked keeps its one homing check, as on the
-                    // server; switching off the maul still clears its queue in sendEquipmentUpdates.
-                    this.clearTarget(actor);
+                    // A switch drops the target, but you are still after it, for a maul's special attack.
+                    this.clearTarget(actor, true);
                 } else this.consume(actor, action.slot);
                 break;
             case "remove":
@@ -700,6 +698,7 @@ export class BridLab implements Game {
 
     private useOnItem(actor: Fighter, { from, to, fromId, toId }: { from: number; to: number; fromId: number; toId: number }): void {
         if (from === to || actor.inventory[from] !== fromId || actor.inventory[to] !== toId) return;
+        this.clearTarget(actor);
         if (POUCHES.has(fromId) || POUCHES.has(toId)) {
             const [slot, pouch] = POUCHES.has(toId) ? [from, toId] : [to, fromId];
             const refused = storeRunes(catalog, actor, slot, { slots: pouch === ids.RUNE_POUCH ? 3 : 4, capacity: catalog.runePouchCapacity });
@@ -775,7 +774,9 @@ export class BridLab implements Game {
         }
     }
 
-    clearTarget(actor: Fighter) {
+    /** Let go of the target. After a change of gear or a spell that went off, a fighter is still after it. */
+    clearTarget(actor: Fighter, stillAfter = false) {
+        if (!stillAfter) actor.pursuit = null;
         if (actor.target || actor.following) actor.faceUntil = this.tick + 2;
         actor.target = false;
         actor.spell = null;
@@ -786,6 +787,7 @@ export class BridLab implements Game {
 
     target(actor: Fighter, spell: string | null = null, resetPath = false): void {
         actor.interaction = null;
+        actor.pursuit = spell || !this.maulReady(actor) ? "attack" : "maul";
         actor.target = true;
         actor.spell = spell;
         if (resetPath) actor.path = [];
@@ -840,7 +842,8 @@ export class BridLab implements Game {
         else if ((actor.vengeanceUntil ?? 0) > this.tick) this.emit("message", { message: "Vengeance spells may only be cast every 30 seconds." });
         else if (actor.levels.defence < 40) this.emit("message", { message: "You need at least 40 defence to cast Vengeance." });
         else if (this.payRunes(actor, spell)) {
-            this.clearTarget(actor);
+            // It stops your feet for a moment, not your attack.
+            actor.interaction = null;
             actor.path = [];
             actor.following = null;
             actor.vengeance = true;
@@ -1076,6 +1079,17 @@ export class BridLab implements Game {
         actor.maulCount = Math.min(2, actor.maulCount + 1);
         actor.maulUntil = active ? this.tick + 2 : Infinity;
         actor.maulHoming = !active;
+        // One or three clicks go back after whoever you were attacking. Two only prepare the maul.
+        if (actor.pursuit === "sent") {
+            actor.path = [];
+            this.clearTarget(actor, true);
+        }
+        if (actor.pursuit) actor.pursuit = this.maulReady(actor) ? "maul" : "attack";
+    }
+
+    /** A granite maul's special attack is selected, with the energy for it. */
+    private maulReady(actor: Fighter): boolean {
+        return actor.activeSpecial === MAUL && actor.maulCount > 0 && actor.special >= SPEC_COST;
     }
 
     private payRunes(actor: Fighter, spell: SpellInfo): boolean {
@@ -1199,6 +1213,7 @@ export class BridLab implements Game {
         actor.lastAttackTick = this.tick;
         actor.maulTarget = other;
         actor.maulTargetTick = this.tick;
+        if (actor.pursuit !== "maul") actor.pursuit = "attack";
         face(actor, other);
         actor.faceUntil = this.tick + 2;
         if (special) actor.specTeleportUntil = this.tick + 8;
@@ -1266,7 +1281,7 @@ export class BridLab implements Game {
                 actor.attackUntil = this.tick + 5;
                 success = true;
             }
-            if (!success || !actor.autocast) this.clearTarget(actor);
+            if (!success || !actor.autocast) this.clearTarget(actor, success);
             return;
         }
         if (this.launchMaul(actor, other) && (!ready(actor, this.tick) || !this.immediateFollowup(actor, AGS))) return;
@@ -1513,6 +1528,12 @@ export class BridLab implements Game {
             actor.maulCount = 0;
             actor.maulHoming = false;
         }
+        const called = actor.pursuit === "maul" || actor.pursuit === "sent";
+        if (called && this.maulReady(actor) && !actor.target && this.compatible(actor, other)) {
+            this.target(actor);
+            actor.pursuit = "sent";
+        }
+        // Whatever you did since your last hit, the server finds a target right next to you for five ticks.
         if (actor.maulHoming) {
             actor.maulHoming = false;
             if (!actor.target && actor.maulTarget === other && this.tick - actor.maulTargetTick <= 5

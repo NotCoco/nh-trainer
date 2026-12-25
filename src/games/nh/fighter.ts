@@ -10,7 +10,7 @@ import { isRuntimePlayerCombatActorDead, runtimePlayerCombatActiveOverheadPrayer
 import type { EquipmentSlot, VisibleEquipment } from "../../sim/clientView";
 import { nhEquipmentSlotByServerSlot } from "../../ui/runtimeCombatState";
 import type { Belongings } from "../belongings";
-import type { Fetch, TargetRoute, Walker } from "../walking";
+import type { Fetch, Pursuit, TargetRoute, Walker } from "../walking";
 import { catalog } from "./catalog";
 
 export type Side = "me" | "bot";
@@ -57,6 +57,7 @@ export class Fighter implements Actor, Belongings, Walker {
     ctrlRun = false;
     processed = false;
     targetRoute: TargetRoute | null = null;
+    pursuit: Pursuit = null;
     followTile?: Tile;
     lastFollowTile?: Tile;
     retaliate = false;

@@ -379,10 +379,9 @@ export async function startClient(options: ClientOptions): Promise<ClientHandle>
         });
         motion.runTick(movers.map(({ path, face }) => ({ path, facing: movers.find(other => other.actor === face)?.path ?? null })));
         if (state.destination?.x === game.me.x && state.destination.y === game.me.y) state.destination = null;
-        if (state.targetReadout) {
-            if (game.me.target) state.targetReadout.until = game.tick + TARGET_TICKS;
-            else if (game.tick >= state.targetReadout.until || state.targetReadout.actor !== game.bot) state.targetReadout = null;
-        }
+        const { targetReadout } = state;
+        if (game.me.target) state.targetReadout = { actor: game.bot, until: game.tick + TARGET_TICKS };
+        else if (targetReadout && (game.tick >= targetReadout.until || targetReadout.actor !== game.bot)) state.targetReadout = null;
         if (state.autocast && !game.canAutocast(game.me)) state.autocast = false;
     }
 

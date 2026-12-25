@@ -7,7 +7,9 @@ export const UPDATES: readonly { readonly date: string; readonly changes: readon
       "Items have the size they have in the game, and everything is drawn at your screen's own resolution, so nothing looks zoomed in or blurry.",
       "Choose your fight in a new window, where Start lights up once your opponent is ready. Right-click your opponent to see what they carry, and save your own setup in the journal tab.",
       "Prayer drains, stats recover over time and auto retaliate works, as in the game.",
-      "The small \"i\" tells you what you are fighting: a neural network, or in Brid Lab a program."
+      "The small \"i\" tells you what you are fighting: a neural network, or in Brid Lab a program.",
+      "Granite maul: if attacking was the last thing you did, one or three clicks on the special attack send you after your opponent. Two clicks only prepare it.",
+      "Casting Vengeance no longer interrupts your attack."
     ]
   },
   {
